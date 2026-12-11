@@ -52,9 +52,10 @@
         <div><label>フォント</label>
           <select id="font"><option value="noto" selected>Noto Sans JP(どの端末でも同じ)</option><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
         <div><label>太さ</label>
-          <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
-        <div><label>解像度(高いほど精密・やや重い)</label>
-          <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
+          <select id="weight"><option value="300">W3</option><option value="400" selected>W4</option><option value="500">W5</option><option value="600">W6</option><option value="700">W7</option><option value="800">W8</option><option value="900">W9</option></select></div>
+        <div><label>解像度(高いほど精密・重い)</label>
+          <select id="size"><option value="2048">標準(2048)</option><option value="3072" selected>高(3072)</option><option value="4096">最高(4096)</option></select>
+          <div class="hint" id="winfo" style="margin-top:2px"></div></div>
         <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
       </div>
       <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
@@ -136,7 +137,9 @@ function rasterize(ch, S) {
 // ---------- ベクター計算(読み込んだフォントの輪郭を使う) ----------
 let vfont = null, userFont = false;
 const bundled = new Map();   // 太さ → 同梱フォント(読み込み中の Promise)
-const NOTO = { 300: 'Light', 400: 'Regular', 700: 'Bold' };
+// Noto Sans JP には W6・W8 に当たる太さがないので、近いものを使う
+const NOTO = { 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Bold', 700: 'Bold', 800: 'Black', 900: 'Black' };
+const STEPS = { 2048: 0.15, 3072: 0.1, 4096: 0.075 };   // 解像度ごとの輪郭の点間隔
 function loadBundled(w) {
   if (!bundled.has(w)) {
     const p = fetch(`fonts/NotoSansJP-${NOTO[w]}.otf`).then(async (r) => {
@@ -166,13 +169,13 @@ $('fontfile').onchange = async (e) => {
   schedule();
 };
 function analyzeVector() {
-  const key = ['v', vfont.fullName, cur, +$('maxR').value || 0].join('|');
+  const key = ['v', vfont.fullName, cur, +$('maxR').value || 0, $('size').value].join('|');
   if (!cache.has(key)) {
     const cp = cur.codePointAt(0);
     if (!vfont.hasGlyphForCodePoint(cp)) throw new Error('このフォントには「' + cur + '」がありません');
     const g = vfont.glyphForCodePoint(cp);
     const cmds = VectorPH.normalize(g.path.commands, g.path.bbox);
-    const j = VectorPH.computeVectorPH(cmds, Vendor.Delaunator, +$('maxR').value || 0);
+    const j = VectorPH.computeVectorPH(cmds, Vendor.Delaunator, +$('maxR').value || 0, STEPS[$('size').value]);
     const path = new Path2D();
     for (const c of cmds) path[c.command](...c.args);
     j.view = { path };
@@ -181,53 +184,75 @@ function analyzeVector() {
   return cache.get(key);
 }
 
+// 端末のフォント(iPadのヒラギノなど): 2048pxで描いて縁をなぞり、輪郭線にして計算する
+function analyzeTraced() {
+  const family = FONTS[$('font').value], weight = $('weight').value, maxR = +$('maxR').value || 0;
+  const S = +$('size').value;
+  const key = ['t', family, weight, cur, maxR, S].join('|');
+  if (!cache.has(key)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.font = `${weight} ${S * 0.7}px ${family}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(cur, S / 2, S / 2);
+    const d = g.getImageData(0, 0, S, S).data;
+    const alpha = new Uint8Array(S * S);
+    for (let i = 0; i < S * S; i++) alpha[i] = d[i * 4 + 3];
+    const t = VectorPH.trace(alpha, S);
+    if (!t.commands.length) throw new Error('この文字は描画できませんでした');
+    const cmds = VectorPH.normalize(t.commands, t.bbox);
+    const j = VectorPH.computeVectorPH(cmds, Vendor.Delaunator, maxR, STEPS[S]);
+    const path = new Path2D();
+    for (const c of cmds) path[c.command](...c.args);
+    j.view = { path };
+    cache.set(key, j);
+  }
+  return cache.get(key);
+}
+
+// 端末に実際にある太さかを調べる(ない太さは別の太さで代わりに描かれる)
+function sameWeights() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 400;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const ink = (w) => {
+    g.clearRect(0, 0, 400, 400);
+    g.font = `${w} 300px ${FONTS[$('font').value]}`;
+    g.fillText(cur, 40, 320);
+    const d = g.getImageData(0, 0, 400, 400).data;
+    let s = 0;
+    for (let i = 3; i < d.length; i += 4) s += d[i];
+    return s;
+  };
+  const mine = ink($('weight').value);
+  return [300, 400, 500, 600, 700, 800, 900].filter((w) => w !== +$('weight').value && ink(w) === mine).map((w) => 'W' + w / 100);
+}
+function weightNote(useNoto) {
+  if (userFont || !cur) return '';
+  const w = +$('weight').value;
+  if (useNoto) return w === 600 ? 'Notoでは W7 と同じ字形です' : w === 800 ? 'Notoでは W9 と同じ字形です' : '';
+  const same = sameWeights();
+  return same.length ? `この端末では ${same.join('・')} と同じ字形になります` : '';
+}
+
 // ---------- 計算 ----------
 let note = '';
 async function analyze() {
   $('err').textContent = note; note = '';
   if (!cur) { result = null; draw(); return; }
   const useNoto = !userFont && $('font').value === 'noto';
-  $('size').disabled = userFont || useNoto;
-  if (userFont || useNoto) {
-    const my = ++token;
-    if (useNoto) {
-      try {
-        const f = await loadBundled($('weight').value);
-        if (my !== token) return;
-        vfont = f;
-      } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } return; }
-    }
-    try { result = analyzeVector(); } catch (e) { result = null; $('err').textContent = e.message; }
-    draw();
-    return;
-  }
-  const S = +$('size').value, maxR = (+$('maxR').value || 0) * S / BASE;   // 入力は96px換算
-  const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
   const my = ++token;
-  if (cache.has(key)) { result = cache.get(key); draw(); return; }
-  const ras = rasterize(cur, S);
-  if (!ras) { result = null; $('err').textContent = 'この文字は描画できませんでした'; draw(); return; }
+  $('winfo').textContent = weightNote(useNoto);
   try {
-    const r = await fetch('/api/glyph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ink: ras.ink, w: S, h: S, maxR }) });
-    const j = await r.json();
-    if (!r.ok && j.error === '画像サイズが不正です' && S > 160) {   // サーバーが古い版のとき
-      note = 'サーバーが古い版のため、解像度128で計算しました。server.js と glyph.js も push してください。';
-      $('size').value = '128';
-      return analyze();
+    if (useNoto) {
+      const f = await loadBundled($('weight').value);
+      if (my !== token) return;
+      vfont = f;
     }
-    if (!r.ok) throw new Error(j.error || 'エラー');
-    if (my !== token) return;
-    // 解像度に依存しないよう、r を 96px 換算にそろえる
-    const u = BASE / S;
-    j.maxR *= u;
-    j.bars = j.bars.map((b) => ({ dim: b.dim, birth: b.birth * u, death: b.death === null ? null : b.death * u }));
-    j.ink = ras.ink;
-    j.view = { ch: cur, px: ras.px, x: ras.x, y: ras.y, weight: $('weight').value, family: FONTS[$('font').value] };
-    cache.set(key, j);
-    result = j;
-    draw();
-  } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } }
+    result = userFont || useNoto ? analyzeVector() : analyzeTraced();
+  } catch (e) { if (my !== token) return; result = null; $('err').textContent = e.message; }
+  draw();
 }
 const schedule = () => { clearTimeout(timer); timer = setTimeout(analyze, 200); };
 
