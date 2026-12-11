@@ -12,16 +12,18 @@
   }
   * { box-sizing: border-box; }
   body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:980px; margin:0 auto; padding:20px 16px 60px; }
+  main { max-width:1120px; margin:0 auto; padding:20px 16px 60px; }
   h1 { font-size:20px; margin:0 0 4px; }
   p.lead { color:var(--muted); font-size:13px; margin:0 0 16px; line-height:1.7; }
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .grid.main { grid-template-columns:minmax(250px,.7fr) 1.5fr; }
+  @media (max-width:760px) { .grid.main { grid-template-columns:1fr; } }
   .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   label { font-size:12px; color:var(--muted); display:block; margin:10px 0 2px; }
   input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
-  #txt { font-size:28px; padding:8px 12px; }
+  #txt { font-size:20px; padding:5px 10px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   button { padding:6px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:15px; font-family:inherit; }
   button.on { background:var(--h0); border-color:var(--h0); color:#fff; }
@@ -40,7 +42,7 @@
   <h1>文字を太らせるパーシステントホモロジー</h1>
   <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。</p>
 
-  <div class="grid">
+  <div class="grid main">
     <div class="card">
       <b style="font-size:14px">文字を入力</b>
       <input type="text" id="txt" value="あ" autocomplete="off" spellcheck="false" placeholder="ひらがな・漢字・英数字など">
@@ -59,7 +61,7 @@
     </div>
     <div class="card">
       <b style="font-size:14px">線を太らせた様子</b>
-      <canvas id="cv" width="720" height="720" style="margin-top:8px"></canvas>
+      <canvas id="cv" width="900" height="900" style="margin-top:8px"></canvas>
       <div class="row" style="align-items:center;margin-top:10px">
         <button id="play">▶ 再生</button>
         <button id="rewind" title="最初に戻る">⏮</button>
@@ -67,6 +69,7 @@
         <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
       </div>
       <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
+      <div class="sl"><span>透明度</span><input type="range" id="op" min="10" max="100" value="100"><span id="opv" style="min-width:64px;text-align:right">100%</span></div>
       <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
     </div>
   </div>
@@ -126,8 +129,9 @@ function rasterize(ch, S) {
 }
 
 // ---------- 計算 ----------
+let note = '';
 async function analyze() {
-  $('err').textContent = '';
+  $('err').textContent = note; note = '';
   if (!cur) { result = null; draw(); return; }
   const S = +$('size').value, maxR = (+$('maxR').value || 0) * S / BASE;   // 入力は96px換算
   const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
@@ -139,6 +143,11 @@ async function analyze() {
     const r = await fetch('/api/glyph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ink: ras.ink, w: S, h: S, maxR }) });
     const j = await r.json();
+    if (!r.ok && j.error === '画像サイズが不正です' && S > 160) {   // サーバーが古い版のとき
+      note = 'サーバーが古い版のため、解像度128で計算しました。server.js と glyph.js も push してください。';
+      $('size').value = '128';
+      return analyze();
+    }
     if (!r.ok) throw new Error(j.error || 'エラー');
     if (my !== token) return;
     // 解像度に依存しないよう、r を 96px 換算にそろえる
@@ -178,6 +187,7 @@ $('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
 $('txt').addEventListener('compositionend', readText);
 ['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
 $('maxR').oninput = schedule;
+$('op').addEventListener('input', () => { $('opv').textContent = $('op').value + '%'; frame(); });
 $('rs').addEventListener('input', () => { setPlaying(false); frame(); });   // 自分で動かしたら自動再生は止める
 $('th').oninput = () => { $('thv').textContent = $('th').value; drawBarcode(); updateMarker(); };
 
@@ -190,14 +200,20 @@ function drawGlyph() {
   const cv = $('cv'), g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
   if (!result) return;
+  if (off.width !== cv.width) { off.width = cv.width; off.height = cv.height; }
+  const og = off.getContext('2d');
+  og.clearRect(0, 0, off.width, off.height);
   const v = result.view, k = cv.width / result.w, r = curR() * cv.width / BASE;   // r は96px換算
   const c = dark() ? '#e6eef2' : '#1d2a33';
-  g.font = `${v.weight} ${v.px * k}px ${v.family}`;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  g.fillStyle = c; g.strokeStyle = c; g.lineWidth = 2 * r;
-  g.fillText(v.ch, v.x * k, v.y * k);
-  if (r > 0) g.strokeText(v.ch, v.x * k, v.y * k);
+  og.font = `${v.weight} ${v.px * k}px ${v.family}`;
+  og.textAlign = 'center'; og.textBaseline = 'middle';
+  og.lineJoin = 'round'; og.lineCap = 'round';
+  og.fillStyle = c; og.strokeStyle = c; og.lineWidth = 2 * r;
+  og.fillText(v.ch, v.x * k, v.y * k);
+  if (r > 0) og.strokeText(v.ch, v.x * k, v.y * k);
+  g.globalAlpha = +$('op').value / 100;     // 不透明に描いた全体へ透明度をかける
+  g.drawImage(off, 0, 0);
+  g.globalAlpha = 1;
 }
 
 function drawBarcode() {
