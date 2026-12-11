@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>パーシステントホモロジー バーコード</title>
+<title>文字を太らせるパーシステントホモロジー</title>
 <style>
   :root { --bg:#fff; --fg:#1d2a33; --muted:#6b7a85; --line:#e6ecef; --card:#f6f9fa;
-          --h0:#0a8aa6; --h1:#2e9e6e; --h2:#e08a2b; }
+          --h0:#0a8aa6; --h1:#2e9e6e; --accent:#d33; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#12181c; --fg:#e6eef2; --muted:#92a3ad; --line:#26323a; --card:#1a2329; }
   }
@@ -14,166 +14,187 @@
   body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width:980px; margin:0 auto; padding:20px 16px 60px; }
   h1 { font-size:20px; margin:0 0 4px; }
-  p.lead { color:var(--muted); font-size:13px; margin:0 0 16px; }
+  p.lead { color:var(--muted); font-size:13px; margin:0 0 16px; line-height:1.7; }
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  textarea { width:100%; height:180px; font-family:ui-monospace,Menlo,monospace; font-size:12px;
-             background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px; }
-  label { font-size:12px; color:var(--muted); display:block; margin:8px 0 2px; }
-  input[type=number], select { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  button { padding:7px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:13px; }
-  button.primary { background:var(--h0); border-color:var(--h0); color:#fff; }
-  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
-  #err { color:#d33; font-size:13px; min-height:18px; margin-top:6px; }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  label { font-size:12px; color:var(--muted); display:block; margin:10px 0 2px; }
+  input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
+  #txt { font-size:28px; padding:8px 12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { padding:6px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:15px; font-family:inherit; }
+  button.on { background:var(--h0); border-color:var(--h0); color:#fff; }
+  #chips button { font-size:20px; min-width:40px; }
+  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; image-rendering:pixelated; }
+  #err { color:#d33; font-size:13px; min-height:18px; margin-top:8px; }
   #chart { margin-top:16px; }
   svg text { font-family:inherit; }
-  #txt { height:88px; font-size:22px; letter-spacing:.06em; font-family:inherit; }
-  .hint { font-size:12px; color:var(--muted); margin:4px 0 8px; line-height:1.6; }
-  #cnt { font-size:12px; color:var(--muted); margin-top:8px; }
-  details { margin-top:10px; font-size:13px; }
-  details summary { cursor:pointer; color:var(--muted); }
   .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .sl input { flex:1; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.7; margin-top:10px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>パーシステントホモロジー・バーコード</h1>
-  <p class="lead">各点に半径 r の球を膨らませ、連結成分(島)・穴・空洞の発生(birth)と消滅(death)を追跡します。</p>
+  <h1>文字を太らせるパーシステントホモロジー</h1>
+  <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。</p>
 
   <div class="grid">
     <div class="card">
       <b style="font-size:14px">文字を入力</b>
-      <div class="hint">ひらがな・カタカナ・漢字・英数字・記号など、どんな文字でも入力できます。文字1種類が1つの点になります(同じ文字は1点)。</div>
-      <textarea id="txt" spellcheck="false" placeholder="ここに入力(例: パーシステントホモロジー)">パーシステントホモロジー</textarea>
-      <div class="grid" style="gap:10px">
-        <div><label>文字の配置</label>
-          <select id="layout"><option value="auto">自動(文字種ごとに配置)</option><option value="unicode">Unicode表(全文字共通)</option></select></div>
-        <div><label>最大次元(0=島, 1=穴)</label>
-          <select id="maxDim"><option value="1">H1まで</option><option value="0">H0のみ</option><option value="2">H2まで(3D・重い)</option></select></div>
-        <div><label>最大 r(空欄=自動)</label><input type="number" id="maxR" step="any" min="0"></div>
-        <div id="cnt"></div>
+      <input type="text" id="txt" value="あ" autocomplete="off" spellcheck="false" placeholder="ひらがな・漢字・英数字など">
+      <div class="hint" style="margin-top:4px">ひらがな・カタカナ・漢字・英数字・記号など、フォントで表示できる文字なら何でも使えます。複数入力すると、下のボタンで切り替えられます(最後に入力した文字が選ばれます)。</div>
+      <div class="row" id="chips"></div>
+      <div class="g2">
+        <div><label>フォント</label>
+          <select id="font"><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
+        <div><label>太さ</label>
+          <select id="weight"><option value="400">通常</option><option value="700">太字</option></select></div>
+        <div><label>解像度(大きいほど正確・遅い)</label>
+          <select id="size"><option value="64">64 × 64</option><option value="96" selected>96 × 96</option><option value="128">128 × 128</option></select></div>
+        <div><label>最大 r(px・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
       </div>
-      <div class="row"><button id="clr">クリア</button></div>
       <div id="err"></div>
-      <details>
-        <summary>文字の配置のしくみ</summary>
-        <div class="hint">
-          <b>自動</b>: ひらがな・カタカナは五十音表(行×段)に置き、濁音・半濁音・小書き文字は元の文字の斜め隣に置きます(カタカナは別の領域)。英数字は QWERTY キー配列の位置です。漢字などその他の文字は、Unicode の文字コード順に128列で折り返した表の位置に置きます。漢字の文字コード順は部首・画数順にほぼ対応するので、似た字は近くに並びます。<br>
-          <b>Unicode表</b>: すべての文字を、文字種に関係なく上記のコード表の位置に置きます。
-        </div>
-      </details>
-      <details>
-        <summary>座標を直接入力・サンプル</summary>
-        <textarea id="pts" spellcheck="false" placeholder="x y [z] を1行1点" style="font-size:12px;letter-spacing:0"></textarea>
-        <div class="row">
-          <button data-s="circle">円</button>
-          <button data-s="two">2つの円</button>
-          <button data-s="random">ランダム</button>
-          <button data-s="sphere">球面(3D)</button>
-          <button class="primary" id="run">座標から計算</button>
-        </div>
-      </details>
     </div>
     <div class="card">
-      <b style="font-size:14px">膨らませた球(x–y 平面)</b>
-      <canvas id="cv" width="520" height="520"></canvas>
-      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="1000" value="0"><span id="rv">0.00</span></div>
+      <b style="font-size:14px">線を太らせた様子</b>
+      <canvas id="cv" width="480" height="480" style="margin-top:8px"></canvas>
+      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="1000" value="0"><span id="rv">0.00 px</span></div>
     </div>
   </div>
 
   <div class="card" id="chart">
-    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(最大rに対する割合)</span>
-      <input type="range" id="th" min="0" max="30" value="3"><span id="thv">3%</span></div>
+    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 px 未満)</span>
+      <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
     <div id="svgbox"></div>
   </div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const COL = ['var(--h0)', 'var(--h1)', 'var(--h2)'];
-const HEAD = ['島 H₀', '穴 H₁', '空洞 H₂'];
-let pts = [], labels = [], result = null;
-
-// ---------- サンプル ----------
-function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; }
-const SAMPLES = {
-  circle: () => Array.from({ length: 40 }, (_, i) => { const t = i / 40 * 2 * Math.PI; return [5*Math.cos(t)+gauss()*.3, 5*Math.sin(t)+gauss()*.3]; }),
-  two: () => [...Array.from({ length: 30 }, (_, i) => { const t = i/30*2*Math.PI; return [3*Math.cos(t)-4+gauss()*.2, 3*Math.sin(t)+gauss()*.2]; }),
-              ...Array.from({ length: 24 }, (_, i) => { const t = i/24*2*Math.PI; return [2*Math.cos(t)+5+gauss()*.2, 2*Math.sin(t)+gauss()*.2]; })],
-  random: () => Array.from({ length: 50 }, () => [Math.random()*10, Math.random()*10]),
-  sphere: () => Array.from({ length: 45 }, (_, i) => { const z = 1-2*(i+.5)/45, t = Math.sqrt(1-z*z), a = i*2.39996; return [3*t*Math.cos(a), 3*t*Math.sin(a), 3*z]; }),
+const FONTS = {
+  gothic: '"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",sans-serif',
+  mincho: '"Hiragino Mincho ProN","Yu Mincho","MS Mincho","Noto Serif JP",serif',
+  mono: '"MS Gothic","Osaka-Mono","Noto Sans Mono CJK JP",monospace',
 };
-document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => {
-  const s = b.dataset.s, p = SAMPLES[s]();
-  $('pts').value = p.map((q) => q.map((x) => x.toFixed(3)).join(' ')).join('\n');
-  $('maxDim').value = s === 'sphere' ? '2' : '1';
-  $('maxR').value = s === 'sphere' ? '2.2' : '';
-  labels = []; $('txt').value = '';
-  run();
-});
+const COL = ['var(--h0)', 'var(--h1)'];
+const HEAD = ['島 H₀', '穴 H₁'];
+let chars = [], cur = '', result = null, token = 0, timer = null;
+const cache = new Map();
+const off = document.createElement('canvas');
+
+// ---------- 文字を白黒画像にする ----------
+function rasterize(ch, S) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const base = S * 0.72;
+  const paint = (px, x, y) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `${$('weight').value} ${px}px ${FONTS[$('font').value]}`;
+    g.fillText(ch, x, y);
+  };
+  const bbox = () => {
+    const d = g.getImageData(0, 0, S, S).data;
+    let x0 = S, y0 = S, x1 = -1, y1 = -1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++)
+      if (d[(y * S + x) * 4] < 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+  };
+  paint(base, S / 2, S / 2);
+  let b = bbox();
+  if (!b) return null;
+  const k = Math.min(1, 0.72 * S / Math.max(b.x1 - b.x0, b.y1 - b.y0));   // 余白を残す(太らせても枠に届かないように)
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  paint(base * k, S / 2 - (cx - S / 2) * k, S / 2 - (cy - S / 2) * k);     // 中央寄せ
+  const d = g.getImageData(0, 0, S, S).data;
+  let s = '';
+  for (let i = 0; i < S * S; i++) s += d[i * 4] < 128 ? '1' : '0';
+  return s;
+}
 
 // ---------- 計算 ----------
-function parse() {
-  return $('pts').value.split('\n').map((l) => l.trim()).filter(Boolean)
-    .map((l) => l.split(/[\s,;]+/).map(Number));
-}
-async function run() {
+async function analyze() {
   $('err').textContent = '';
-  pts = parse();
-  $('run').disabled = true; $('run').textContent = '計算中…';
+  if (!cur) { result = null; draw(); return; }
+  const S = +$('size').value, maxR = +$('maxR').value || 0;
+  const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
+  const my = ++token;
+  if (cache.has(key)) { result = cache.get(key); draw(); return; }
+  const ink = rasterize(cur, S);
+  if (!ink) { result = null; $('err').textContent = 'この文字は描画できませんでした'; draw(); return; }
   try {
-    const r = await fetch('/api/ph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ points: pts, maxDim: +$('maxDim').value, maxR: +$('maxR').value || 0 }) });
+    const r = await fetch('/api/glyph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ink, w: S, h: S, maxR }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'エラー');
+    if (my !== token) return;
+    j.ink = ink;
+    cache.set(key, j);
     result = j;
-    $('rs').value = 0;
     draw();
-  } catch (e) { $('err').textContent = e.message; }
-  $('run').disabled = false; $('run').textContent = '計算する';
+  } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } }
 }
-$('run').onclick = () => { labels = []; run(); };
-$('th').oninput = () => { $('thv').textContent = $('th').value + '%'; draw(); };
+const schedule = () => { clearTimeout(timer); timer = setTimeout(analyze, 200); };
+
+// ---------- 入力 ----------
+function readText() {
+  const all = [...$('txt').value].filter((c) => !/[\s\p{M}\p{C}]/u.test(c));
+  chars = [...new Set(all)];
+  cur = all.length ? all[all.length - 1] : '';
+  renderChips();
+  $('rs').value = 0;
+  schedule();
+}
+function renderChips() {
+  const box = $('chips');
+  box.innerHTML = '';
+  if (chars.length < 2) return;
+  chars.slice(0, 40).forEach((c) => {
+    const b = document.createElement('button');
+    b.textContent = c; b.className = c === cur ? 'on' : '';
+    b.onclick = () => { cur = c; $('rs').value = 0; renderChips(); schedule(); };
+    box.appendChild(b);
+  });
+}
+$('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
+$('txt').addEventListener('compositionend', readText);
+['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
+$('maxR').oninput = schedule;
 $('rs').oninput = draw;
+$('th').oninput = () => { $('thv').textContent = $('th').value; draw(); };
 
 // ---------- 描画 ----------
-function curR() { return result ? +$('rs').value / 1000 * result.maxR : 0; }
+const curR = () => (result ? +$('rs').value / 1000 * result.maxR : 0);
+const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
-function drawBalls() {
-  const cv = $('cv'), g = cv.getContext('2d'), W = cv.width;
-  g.clearRect(0, 0, W, W);
-  if (!pts.length || pts[0].length < 2) return;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const r = curR();
-  const x0 = Math.min(...xs) - r, x1 = Math.max(...xs) + r, y0 = Math.min(...ys) - r, y1 = Math.max(...ys) + r;
-  const s = (W - 30) / Math.max(x1 - x0, y1 - y0, 1e-9);
-  const X = (x) => 15 + (x - x0) * s, Y = (y) => W - 15 - (y - y0) * s;
-  const css = getComputedStyle(document.body);
-  g.fillStyle = 'rgba(10,138,166,0.18)'; g.strokeStyle = 'rgba(10,138,166,0.55)';
-  for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), r * s, 0, 7); g.fill(); g.stroke(); }
-  g.fillStyle = css.color;
-  for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); g.fill(); }
-  if (labels.length === pts.length) {
-    g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
-    pts.forEach((p, i) => g.fillText(labels[i], X(p[0]), Y(p[1]) - 7));
+function drawGlyph() {
+  const cv = $('cv'), g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (!result) return;
+  const S = result.w, r = curR();
+  off.width = off.height = S;
+  const oc = off.getContext('2d'), im = oc.createImageData(S, S), p = im.data;
+  const ic = dark() ? [230, 238, 242] : [29, 42, 51];
+  for (let i = 0; i < S * S; i++) {
+    const k = i * 4;
+    if (result.ink[i] === '1') { p[k] = ic[0]; p[k + 1] = ic[1]; p[k + 2] = ic[2]; p[k + 3] = 255; }
+    else if (result.dist[i] <= r) { p[k] = 10; p[k + 1] = 138; p[k + 2] = 166; p[k + 3] = 120; }
   }
-}
-
-function niceTicks(max) {
-  return Array.from({ length: 6 }, (_, i) => max * i / 5);
+  oc.putImageData(im, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(off, 0, 0, cv.width, cv.height);
 }
 
 function drawBarcode() {
-  if (!result) { $('svgbox').innerHTML = '<p style="color:var(--muted)">「計算する」を押すとバーコードが表示されます</p>'; return; }
+  if (!result) { $('svgbox').innerHTML = '<p style="color:var(--muted)">文字を入力するとバーコードが表示されます</p>'; return; }
   const W = 900, L = 60, R = 70, T = 40, rowH = 14, barH = 6;
-  const maxR = result.maxR, th = $('th').value / 100 * maxR;
+  const maxR = result.maxR, th = +$('th').value;
   const x = (v) => L + (v / maxR) * (W - L - R);
-  const dims = [...new Set(result.bars.map((b) => b.dim))].sort();
   let y = T, body = '', hidden = 0;
-  for (const d of dims) {
+  for (const d of [0, 1]) {
     const all = result.bars.filter((b) => b.dim === d);
     const bars = all.filter((b) => b.death === null || b.death - b.birth >= th);
     hidden += all.length - bars.length;
@@ -182,105 +203,33 @@ function drawBarcode() {
     bars.forEach((b, i) => {
       const inf = b.death === null;
       const x0 = x(b.birth), x1 = inf ? x(maxR) : x(b.death), cy = y + i * rowH;
-      const label = d === 0 ? `<text x="${L - 14}" y="${cy + 3}" text-anchor="end" font-size="10" fill="var(--muted)">C${i + 1}</text>` : '';
-      body += label +
-        `<line x1="${x0}" y1="${cy}" x2="${x1}" y2="${cy}" stroke="${COL[d]}" stroke-width="${inf ? barH + 1 : barH}" stroke-linecap="round" opacity="${inf ? 1 : .55}"/>` +
-        `<title>H${d}: birth=${b.birth.toFixed(3)}, death=${inf ? '∞' : b.death.toFixed(3)}</title>` +
+      if (d === 0) body += `<text x="${L - 14}" y="${cy + 3}" text-anchor="end" font-size="10" fill="var(--muted)">C${i + 1}</text>`;
+      body += `<line x1="${x0}" y1="${cy}" x2="${x1}" y2="${cy}" stroke="${COL[d]}" stroke-width="${inf ? barH + 1 : barH}" stroke-linecap="round" opacity="${inf ? 1 : .55}"/>` +
+        `<title>H${d}: birth=${b.birth.toFixed(2)}, death=${inf ? '∞' : b.death.toFixed(2)}</title>` +
         (inf ? `<path d="M${x1 + 6} ${cy} l-8 -5 v10z" fill="${COL[d]}"/><text x="${x1 + 12}" y="${cy + 4}" font-size="12" fill="${COL[d]}">∞</text>` : '');
     });
-    y += bars.length * rowH + 24;
+    y += Math.max(bars.length, 1) * rowH + 24;
   }
   const H = y + 30, base = y - 14;
   let grid = '';
-  for (const t of niceTicks(maxR)) {
+  for (let i = 0; i <= 5; i++) {
+    const t = maxR * i / 5;
     grid += `<line x1="${x(t)}" y1="${T - 10}" x2="${x(t)}" y2="${base}" stroke="var(--line)"/>` +
             `<text x="${x(t)}" y="${base + 18}" text-anchor="middle" font-size="12" fill="var(--muted)">${t.toFixed(1)}</text>`;
   }
   grid += `<line x1="${x(maxR)}" y1="${T - 10}" x2="${x(maxR)}" y2="${base}" stroke="var(--h0)" stroke-dasharray="4 4"/>` +
           `<text x="${x(maxR)}" y="${T - 18}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">r=${maxR.toFixed(2)}</text>` +
-          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r</text>`;
+          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r (px)</text>`;
   const cr = curR();
-  const cur = cr > 0 ? `<line x1="${x(cr)}" y1="${T - 10}" x2="${x(cr)}" y2="${base}" stroke="#d33" stroke-width="1.5"/>` : '';
-  const note = hidden ? `短い棒 ${hidden} 本を非表示(点数 ${result.nPoints}・単体 ${result.nSimplices.toLocaleString()})` : `点数 ${result.nPoints}・単体 ${result.nSimplices.toLocaleString()}`;
-  $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${cur}` +
+  const mark = cr > 0 ? `<line x1="${x(cr)}" y1="${T - 10}" x2="${x(cr)}" y2="${base}" stroke="var(--accent)" stroke-width="1.5"/>` : '';
+  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・${result.w}×${result.h}px)`;
+  $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${mark}` +
     `<text x="0" y="${H + 14}" font-size="12" fill="var(--muted)">${note}</text></svg>`;
 }
 
-function draw() { $('rv').textContent = curR().toFixed(2); drawBalls(); drawBarcode(); }
+function draw() { $('rv').textContent = curR().toFixed(2) + ' px'; drawGlyph(); drawBarcode(); }
 
-
-// ---------- 文字入力 ----------
-const KANA_ROWS = ['あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や_ゆ_よ','らりるれろ','わゐ_ゑを','ん'];
-const KANA = {};
-KANA_ROWS.forEach((str, r) => [...str].forEach((c, i) => { if (c !== '_') KANA[c] = [i, r]; }));
-const SMALL = { 'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ゎ':'わ','ゕ':'か','ゖ':'け' };
-const QROWS = [[0, '1234567890-='], [0.5, 'qwertyuiop[]'], [0.75, "asdfghjkl;'"], [1.25, 'zxcvbnm,./']];
-const QWERTY = {};
-QROWS.forEach(([off, str], r) => [...str].forEach((c, i) => { QWERTY[c] = [off + i, -r]; }));
-const SHIFTED = { '!':'1','@':'2','#':'3','$':'4','%':'5','^':'6','&':'7','*':'8','(':'9',')':'0','_':'-','+':'=',
-                  '{':'[','}':']',':':';','"':"'",'<':',','>':'.','?':'/' };
-
-function kanaPos(ch) {
-  if (ch === 'ー') return [2, -11];
-  const d = ch.normalize('NFD');
-  let base = d[0], mark = d[1], off = 0;
-  const cp = base.codePointAt(0);
-  if (cp >= 0x30A1 && cp <= 0x30F6) { base = String.fromCodePoint(cp - 0x60); off = 7; }   // カタカナは別領域
-  else if (!(cp >= 0x3041 && cp <= 0x3096)) return null;
-  let dx = 0, dy = 0;
-  if (mark === '\u3099') { dx = .3; dy = .3; }        // 濁点
-  else if (mark === '\u309A') { dx = .3; dy = -.3; }  // 半濁点
-  if (SMALL[base]) { base = SMALL[base]; dx -= .3; dy += .3; }  // 小書き
-  const p = KANA[base];
-  return p ? [p[0] + off + dx, -(p[1] + dy)] : null;
-}
-
-function charPos(ch, mode) {
-  const cp = ch.codePointAt(0);
-  const uni = (off) => [off + (cp % 128) / 10, -Math.floor(cp / 128) / 10];
-  if (mode === 'unicode') return uni(0);
-  const kp = kanaPos(ch);
-  if (kp) return kp;
-  if (QWERTY[ch]) return [QWERTY[ch][0] + 14, QWERTY[ch][1]];
-  if (QWERTY[SHIFTED[ch]]) { const q = QWERTY[SHIFTED[ch]]; return [q[0] + 14.3, q[1] - 0.3]; }  // Shift記号は元キーの斜め隣
-  return uni(30);
-}
-
-function textToPoints(text, mode) {
-  const seen = new Set(), P = [], L = [];
-  for (const raw of [...text]) {
-    for (const c of [...raw.normalize('NFKC')]) {
-      if (/[\s\p{M}\p{C}]/u.test(c)) continue;      // 空白・結合記号・制御文字は無視
-      const ch = /[A-Za-z]/.test(c) ? c.toLowerCase() : c;
-      if (seen.has(ch)) continue;
-      seen.add(ch);
-      P.push(charPos(ch, mode)); L.push(ch);
-    }
-  }
-  return { P, L };
-}
-
-let timer = null;
-function update() {
-  const { P, L } = textToPoints($('txt').value, $('layout').value);
-  clearTimeout(timer);
-  $('cnt').textContent = P.length + ' 種類の文字';
-  if (P.length < 2) {
-    result = null; pts = []; labels = [];
-    $('err').textContent = '2種類以上の文字を入力してください';
-    draw(); return;
-  }
-  $('err').textContent = '';
-  $('pts').value = P.map((p) => p.map((x) => +x.toFixed(3)).join(' ')).join('\n');
-  labels = L;
-  timer = setTimeout(run, 250);
-}
-$('txt').addEventListener('input', (e) => { if (!e.isComposing) update(); });
-$('txt').addEventListener('compositionend', update);
-$('layout').onchange = update;
-$('clr').onclick = () => { $('txt').value = ''; update(); $('txt').focus(); };
-
-update();
+readText();
 </script>
 </body>
 </html>

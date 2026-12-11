@@ -1,23 +1,20 @@
 const express = require('express');
 const path = require('path');
-const { computePH } = require('./ph');
+const { computeGlyphPH } = require('./glyph');
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.post('/api/ph', (req, res) => {
+// ink: '0'/'1' が w*h 個並んだ文字列(1 = 文字の線)
+app.post('/api/glyph', (req, res) => {
   try {
-    const { points, maxDim, maxR } = req.body || {};
-    if (!Array.isArray(points) || points.length < 2) throw new Error('点が足りません');
-    if (points.length > 500) throw new Error('点は500個までです');
-    const dimN = points[0].length;
-    if (![1, 2, 3].includes(dimN)) throw new Error('座標は1〜3次元で指定してください');
-    for (const p of points) {
-      if (!Array.isArray(p) || p.length !== dimN || p.some((x) => !Number.isFinite(x)))
-        throw new Error('座標の次元・数値が揃っていません');
-    }
-    res.json(computePH(points, { maxDim: Number(maxDim) || 0, maxR: Number(maxR) || 0 }));
+    const { ink, w, h, maxR } = req.body || {};
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > 160 || h > 160)
+      throw new Error('画像サイズが不正です');
+    if (typeof ink !== 'string' || ink.length !== w * h) throw new Error('画像データが不正です');
+    const arr = Uint8Array.from(ink, (c) => (c === '1' ? 1 : 0));
+    res.json(computeGlyphPH(arr, w, h, Number(maxR) || 0));
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
