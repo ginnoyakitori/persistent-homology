@@ -150,6 +150,63 @@
     return { bars, maxR, nPoints: P.length };
   }
 
-  const api = { normalize, flatten, computeVectorPH };
+  // 大きく描いた文字の濃さ(0〜255)から輪郭線を取り出す(画素の間は補間)
+  function trace(alpha, S) {
+    const next = new Map(), pos = new Map();
+    for (let y = 0; y + 1 < S; y++) for (let x = 0; x + 1 < S; x++) {
+      const i = y * S + x;
+      const v = [alpha[i], alpha[i + 1], alpha[i + S + 1], alpha[i + S]];   // 左上・右上・右下・左下
+      const n = (v[0] > 127) + (v[1] > 127) + (v[2] > 127) + (v[3] > 127);
+      if (n === 0 || n === 4) continue;
+      const c = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
+      const ids = [2 * i, 2 * (i + 1) + 1, 2 * (i + S), 2 * i + 1];
+      const cross = [];
+      for (let e = 0; e < 4; e++) {
+        const f = (e + 1) % 4;
+        if ((v[e] > 127) === (v[f] > 127)) continue;
+        const t = (127.5 - v[e]) / (v[f] - v[e]);
+        pos.set(ids[e], [c[e][0] + (c[f][0] - c[e][0]) * t + 0.5, c[e][1] + (c[f][1] - c[e][1]) * t + 0.5]);
+        cross.push({ id: ids[e], leaving: v[e] > 127 });
+      }
+      cross.forEach((a, k) => { if (a.leaving) next.set(a.id, cross[(k + 1) % cross.length].id); });
+    }
+    const cmds = [];
+    const bbox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    while (next.size) {
+      const start = next.keys().next().value;
+      const loop = [];
+      for (let id = start; next.has(id);) { loop.push(pos.get(id)); const n = next.get(id); next.delete(id); id = n; }
+      if (loop.length < 8) continue;   // ごく小さい点は無視
+      const pts = simplify(loop, 0.35);
+      pts.forEach(([x, y], k) => {
+        cmds.push({ command: k ? 'lineTo' : 'moveTo', args: [x, -y] });   // フォントと同じ y 上向き
+        bbox.minX = Math.min(bbox.minX, x); bbox.maxX = Math.max(bbox.maxX, x);
+        bbox.minY = Math.min(bbox.minY, -y); bbox.maxY = Math.max(bbox.maxY, -y);
+      });
+      cmds.push({ command: 'closePath', args: [] });
+    }
+    return { commands: cmds, bbox };
+  }
+
+  // 折れ線の間引き(ずれが tol 画素以内)
+  function simplify(p, tol) {
+    const q = p.concat([p[0]]), keep = new Uint8Array(q.length);
+    const mid = q.length >> 1;
+    keep[0] = keep[mid] = keep[q.length - 1] = 1;
+    const stack = [[0, mid], [mid, q.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      const dx = q[b][0] - q[a][0], dy = q[b][1] - q[a][1], len = Math.hypot(dx, dy) || 1;
+      let far = 0, at = -1;
+      for (let i = a + 1; i < b; i++) {
+        const d = Math.abs(dx * (q[i][1] - q[a][1]) - dy * (q[i][0] - q[a][0])) / len;
+        if (d > far) { far = d; at = i; }
+      }
+      if (far > tol) { keep[at] = 1; stack.push([a, at], [at, b]); }
+    }
+    return q.slice(0, -1).filter((_, i) => keep[i]);
+  }
+
+  const api = { trace, normalize, flatten, computeVectorPH };
   if (typeof module !== 'undefined') module.exports = api; else root.VectorPH = api;
 })(this);
