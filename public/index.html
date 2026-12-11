@@ -26,7 +26,7 @@
   button { padding:6px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:15px; font-family:inherit; }
   button.on { background:var(--h0); border-color:var(--h0); color:#fff; }
   #chips button { font-size:20px; min-width:40px; }
-  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; image-rendering:pixelated; }
+  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
   #err { color:#d33; font-size:13px; min-height:18px; margin-top:8px; }
   #chart { margin-top:16px; }
   svg text { font-family:inherit; }
@@ -59,7 +59,7 @@
     </div>
     <div class="card">
       <b style="font-size:14px">線を太らせた様子</b>
-      <canvas id="cv" width="480" height="480" style="margin-top:8px"></canvas>
+      <canvas id="cv" width="720" height="720" style="margin-top:8px"></canvas>
       <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="1000" value="0"><span id="rv">0.00 px</span></div>
     </div>
   </div>
@@ -108,11 +108,12 @@ function rasterize(ch, S) {
   if (!b) return null;
   const k = Math.min(1, 0.72 * S / Math.max(b.x1 - b.x0, b.y1 - b.y0));   // 余白を残す(太らせても枠に届かないように)
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  paint(base * k, S / 2 - (cx - S / 2) * k, S / 2 - (cy - S / 2) * k);     // 中央寄せ
+  const px = base * k, X = S / 2 - (cx - S / 2) * k, Y = S / 2 - (cy - S / 2) * k;
+  paint(px, X, Y);     // 中央寄せ
   const d = g.getImageData(0, 0, S, S).data;
   let s = '';
   for (let i = 0; i < S * S; i++) s += d[i * 4] < 128 ? '1' : '0';
-  return s;
+  return { ink: s, px, x: X, y: Y };   // 画像と、同じ字形をベクターで描くためのパラメータ
 }
 
 // ---------- 計算 ----------
@@ -123,15 +124,16 @@ async function analyze() {
   const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
   const my = ++token;
   if (cache.has(key)) { result = cache.get(key); draw(); return; }
-  const ink = rasterize(cur, S);
-  if (!ink) { result = null; $('err').textContent = 'この文字は描画できませんでした'; draw(); return; }
+  const ras = rasterize(cur, S);
+  if (!ras) { result = null; $('err').textContent = 'この文字は描画できませんでした'; draw(); return; }
   try {
     const r = await fetch('/api/glyph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ink, w: S, h: S, maxR }) });
+      body: JSON.stringify({ ink: ras.ink, w: S, h: S, maxR }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'エラー');
     if (my !== token) return;
-    j.ink = ink;
+    j.ink = ras.ink;
+    j.view = { ch: cur, px: ras.px, x: ras.x, y: ras.y, weight: $('weight').value, family: FONTS[$('font').value] };
     cache.set(key, j);
     result = j;
     draw();
@@ -171,21 +173,23 @@ const curR = () => (result ? +$('rs').value / 1000 * result.maxR : 0);
 const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
 function drawGlyph() {
+  // 文字そのものをベクターで描く。「太らせた領域」= 字形の塗り + 輪郭を太さ 2r の丸い線で縁取ったもの
   const cv = $('cv'), g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
   if (!result) return;
-  const S = result.w, r = curR();
-  off.width = off.height = S;
-  const oc = off.getContext('2d'), im = oc.createImageData(S, S), p = im.data;
-  const ic = dark() ? [230, 238, 242] : [29, 42, 51];
-  for (let i = 0; i < S * S; i++) {
-    const k = i * 4;
-    if (result.ink[i] === '1') { p[k] = ic[0]; p[k + 1] = ic[1]; p[k + 2] = ic[2]; p[k + 3] = 255; }
-    else if (result.dist[i] <= r) { p[k] = 10; p[k + 1] = 138; p[k + 2] = 166; p[k + 3] = 120; }
+  const v = result.view, k = cv.width / result.w, r = curR() * k;
+  const fillC = dark() ? '#1f6f84' : '#9fd6e3', inkC = dark() ? '#e6eef2' : '#1d2a33';
+  g.font = `${v.weight} ${v.px * k}px ${v.family}`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const X = v.x * k, Y = v.y * k;
+  if (r > 0) {
+    g.fillStyle = fillC; g.strokeStyle = fillC; g.lineWidth = 2 * r;
+    g.fillText(v.ch, X, Y);
+    g.strokeText(v.ch, X, Y);
   }
-  oc.putImageData(im, 0, 0);
-  g.imageSmoothingEnabled = false;
-  g.drawImage(off, 0, 0, cv.width, cv.height);
+  g.fillStyle = inkC;
+  g.fillText(v.ch, X, Y);
 }
 
 function drawBarcode() {
