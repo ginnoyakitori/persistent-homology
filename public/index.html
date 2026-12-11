@@ -48,9 +48,9 @@
       <div class="row" id="chips"></div>
       <div class="g2">
         <div><label>フォント</label>
-          <select id="font"><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
+          <select id="font"><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
         <div><label>太さ</label>
-          <select id="weight"><option value="400">通常</option><option value="700">太字</option></select></div>
+          <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
         <div><label>解像度(高いほど精密・やや重い)</label>
           <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
         <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
@@ -81,6 +81,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const FONTS = {
+  hiragino: '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans JP",sans-serif',
   gothic: '"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",sans-serif',
   mincho: '"Hiragino Mincho ProN","Yu Mincho","MS Mincho","Noto Serif JP",serif',
   mono: '"MS Gothic","Osaka-Mono","Noto Sans Mono CJK JP",monospace',
