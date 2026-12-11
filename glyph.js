@@ -120,7 +120,7 @@ function computeGlyphPH(ink, w, h, maxR) {
 
   const dd = (b) => (b.death === null ? Infinity : b.death);
   bars.sort((a, b) => a.dim - b.dim || a.birth - b.birth || (dd(a) === dd(b) ? 0 : dd(b) > dd(a) ? 1 : -1));
-  return { bars, maxR, nCells: N, w, h, dist: Array.from(dist, (x) => Math.round(x * 100) / 100) };
+  return { bars, maxR, nCells: N, w, h };
 }
 
 module.exports = { computeGlyphPH };

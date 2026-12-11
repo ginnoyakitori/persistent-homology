@@ -51,21 +51,28 @@
           <select id="font"><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
         <div><label>太さ</label>
           <select id="weight"><option value="400">通常</option><option value="700">太字</option></select></div>
-        <div><label>解像度(大きいほど正確・遅い)</label>
-          <select id="size"><option value="64">64 × 64</option><option value="96" selected>96 × 96</option><option value="128">128 × 128</option></select></div>
-        <div><label>最大 r(px・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
+        <div><label>解像度(高いほど精密・やや重い)</label>
+          <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
+        <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
       </div>
       <div id="err"></div>
     </div>
     <div class="card">
       <b style="font-size:14px">線を太らせた様子</b>
       <canvas id="cv" width="720" height="720" style="margin-top:8px"></canvas>
-      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="1000" value="0"><span id="rv">0.00 px</span></div>
+      <div class="row" style="align-items:center;margin-top:10px">
+        <button id="play">▶ 再生</button>
+        <button id="rewind" title="最初に戻る">⏮</button>
+        <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
+      </div>
+      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
+      <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
     </div>
   </div>
 
   <div class="card" id="chart">
-    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 px 未満)</span>
+    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 未満)</span>
       <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
     <div id="svgbox"></div>
   </div>
@@ -78,6 +85,7 @@ const FONTS = {
   mincho: '"Hiragino Mincho ProN","Yu Mincho","MS Mincho","Noto Serif JP",serif',
   mono: '"MS Gothic","Osaka-Mono","Noto Sans Mono CJK JP",monospace',
 };
+const BASE = 96, RS_MAX = 2000, DURATION = 8;   // DURATION: 1×で端まで進む秒数
 const COL = ['var(--h0)', 'var(--h1)'];
 const HEAD = ['島 H₀', '穴 H₁'];
 let chars = [], cur = '', result = null, token = 0, timer = null;
@@ -120,7 +128,7 @@ function rasterize(ch, S) {
 async function analyze() {
   $('err').textContent = '';
   if (!cur) { result = null; draw(); return; }
-  const S = +$('size').value, maxR = +$('maxR').value || 0;
+  const S = +$('size').value, maxR = (+$('maxR').value || 0) * S / BASE;   // 入力は96px換算
   const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
   const my = ++token;
   if (cache.has(key)) { result = cache.get(key); draw(); return; }
@@ -132,6 +140,10 @@ async function analyze() {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'エラー');
     if (my !== token) return;
+    // 解像度に依存しないよう、r を 96px 換算にそろえる
+    const u = BASE / S;
+    j.maxR *= u;
+    j.bars = j.bars.map((b) => ({ dim: b.dim, birth: b.birth * u, death: b.death === null ? null : b.death * u }));
     j.ink = ras.ink;
     j.view = { ch: cur, px: ras.px, x: ras.x, y: ras.y, weight: $('weight').value, family: FONTS[$('font').value] };
     cache.set(key, j);
@@ -165,11 +177,11 @@ $('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
 $('txt').addEventListener('compositionend', readText);
 ['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
 $('maxR').oninput = schedule;
-$('rs').oninput = draw;
-$('th').oninput = () => { $('thv').textContent = $('th').value; draw(); };
+$('rs').addEventListener('input', () => { setPlaying(false); frame(); });   // 自分で動かしたら自動再生は止める
+$('th').oninput = () => { $('thv').textContent = $('th').value; drawBarcode(); updateMarker(); };
 
 // ---------- 描画 ----------
-const curR = () => (result ? +$('rs').value / 1000 * result.maxR : 0);
+const curR = () => (result ? +$('rs').value / RS_MAX * result.maxR : 0);
 const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
 function drawGlyph() {
@@ -177,19 +189,14 @@ function drawGlyph() {
   const cv = $('cv'), g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
   if (!result) return;
-  const v = result.view, k = cv.width / result.w, r = curR() * k;
-  const fillC = dark() ? '#1f6f84' : '#9fd6e3', inkC = dark() ? '#e6eef2' : '#1d2a33';
+  const v = result.view, k = cv.width / result.w, r = curR() * cv.width / BASE;   // r は96px換算
+  const c = dark() ? '#e6eef2' : '#1d2a33';
   g.font = `${v.weight} ${v.px * k}px ${v.family}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineJoin = 'round'; g.lineCap = 'round';
-  const X = v.x * k, Y = v.y * k;
-  if (r > 0) {
-    g.fillStyle = fillC; g.strokeStyle = fillC; g.lineWidth = 2 * r;
-    g.fillText(v.ch, X, Y);
-    g.strokeText(v.ch, X, Y);
-  }
-  g.fillStyle = inkC;
-  g.fillText(v.ch, X, Y);
+  g.fillStyle = c; g.strokeStyle = c; g.lineWidth = 2 * r;
+  g.fillText(v.ch, v.x * k, v.y * k);
+  if (r > 0) g.strokeText(v.ch, v.x * k, v.y * k);
 }
 
 function drawBarcode() {
@@ -223,15 +230,50 @@ function drawBarcode() {
   }
   grid += `<line x1="${x(maxR)}" y1="${T - 10}" x2="${x(maxR)}" y2="${base}" stroke="var(--h0)" stroke-dasharray="4 4"/>` +
           `<text x="${x(maxR)}" y="${T - 18}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">r=${maxR.toFixed(2)}</text>` +
-          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r (px)</text>`;
-  const cr = curR();
-  const mark = cr > 0 ? `<line x1="${x(cr)}" y1="${T - 10}" x2="${x(cr)}" y2="${base}" stroke="var(--accent)" stroke-width="1.5"/>` : '';
-  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・${result.w}×${result.h}px)`;
+          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r(96px換算)</text>`;
+  bc = { L, R, W, maxR };
+  const mark = `<line id="mk" x1="${L}" y1="${T - 10}" x2="${L}" y2="${base}" stroke="var(--accent)" stroke-width="1.5" style="opacity:0"/>`;
+  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・解像度 ${result.w}×${result.h})`;
   $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${mark}` +
     `<text x="0" y="${H + 14}" font-size="12" fill="var(--muted)">${note}</text></svg>`;
 }
 
-function draw() { $('rv').textContent = curR().toFixed(2) + ' px'; drawGlyph(); drawBarcode(); }
+let bc = null;
+function updateMarker() {
+  const m = $('mk');
+  if (!m || !bc || !result) return;
+  const xx = bc.L + (curR() / bc.maxR) * (bc.W - bc.L - bc.R);
+  m.setAttribute('x1', xx); m.setAttribute('x2', xx);
+  m.style.opacity = curR() > 0 ? 1 : 0;
+}
+function frame() { $('rv').textContent = curR().toFixed(2); drawGlyph(); updateMarker(); }   // 毎フレーム(軽い)
+function draw() { drawBarcode(); frame(); }                                               // 結果が変わったとき
+
+// ---------- スライダーと自動再生 ----------
+let playing = false, last = 0, holdUntil = 0;
+function setPlaying(p) {
+  playing = p; holdUntil = 0;
+  $('play').textContent = p ? '⏸ 一時停止' : '▶ 再生';
+  if (p) { if (+$('rs').value >= RS_MAX) $('rs').value = 0; last = performance.now(); requestAnimationFrame(tick); }
+}
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;   // タブ復帰時の飛びを防ぐ
+  let v = +$('rs').value;
+  if (holdUntil) { if (now >= holdUntil) { holdUntil = 0; v = 0; } }   // 端で少し止まってから先頭へ
+  else {
+    v += dt * (+$('speed').value) * RS_MAX / DURATION;
+    if (v >= RS_MAX) {
+      v = RS_MAX;
+      if ($('loop').checked) holdUntil = now + 800;
+      else { $('rs').value = v; frame(); setPlaying(false); return; }
+    }
+  }
+  $('rs').value = v; frame();
+  requestAnimationFrame(tick);
+}
+$('play').onclick = () => setPlaying(!playing);
+$('rewind').onclick = () => { $('rs').value = 0; holdUntil = 0; frame(); };
 
 readText();
 </script>
