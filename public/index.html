@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>パーシステントホモロジー バーコード</title>
+<style>
+  :root { --bg:#fff; --fg:#1d2a33; --muted:#6b7a85; --line:#e6ecef; --card:#f6f9fa;
+          --h0:#0a8aa6; --h1:#2e9e6e; --h2:#e08a2b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12181c; --fg:#e6eef2; --muted:#92a3ad; --line:#26323a; --card:#1a2329; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:980px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.lead { color:var(--muted); font-size:13px; margin:0 0 16px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  textarea { width:100%; height:180px; font-family:ui-monospace,Menlo,monospace; font-size:12px;
+             background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  label { font-size:12px; color:var(--muted); display:block; margin:8px 0 2px; }
+  input[type=number], select { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  button { padding:7px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:13px; }
+  button.primary { background:var(--h0); border-color:var(--h0); color:#fff; }
+  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
+  #err { color:#d33; font-size:13px; min-height:18px; margin-top:6px; }
+  #chart { margin-top:16px; }
+  svg text { font-family:inherit; }
+  .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
+  .sl input { flex:1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>パーシステントホモロジー・バーコード</h1>
+  <p class="lead">各点に半径 r の球を膨らませ、連結成分(島)・穴・空洞の発生(birth)と消滅(death)を追跡します。</p>
+
+  <div class="grid">
+    <div class="card">
+      <b style="font-size:14px">入力(1行1点: x y [z])</b>
+      <textarea id="pts" spellcheck="false"></textarea>
+      <div class="row">
+        <button data-s="circle">円</button>
+        <button data-s="two">2つの円</button>
+        <button data-s="random">ランダム</button>
+        <button data-s="sphere">球面(3D)</button>
+      </div>
+      <div class="grid" style="gap:10px">
+        <div><label>最大次元(0=島, 1=穴, 2=空洞)</label>
+          <select id="maxDim"><option value="1">H1まで</option><option value="0">H0のみ</option><option value="2">H2まで(3D・重い)</option></select></div>
+        <div><label>最大 r(空欄=自動)</label><input type="number" id="maxR" step="any" min="0"></div>
+      </div>
+      <div class="row"><button class="primary" id="run">計算する</button></div>
+      <div id="err"></div>
+    </div>
+    <div class="card">
+      <b style="font-size:14px">膨らませた球(x–y 平面)</b>
+      <canvas id="cv" width="520" height="520"></canvas>
+      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="1000" value="0"><span id="rv">0.00</span></div>
+    </div>
+  </div>
+
+  <div class="card" id="chart">
+    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(最大rに対する割合)</span>
+      <input type="range" id="th" min="0" max="30" value="3"><span id="thv">3%</span></div>
+    <div id="svgbox"></div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const COL = ['var(--h0)', 'var(--h1)', 'var(--h2)'];
+const HEAD = ['島 H₀', '穴 H₁', '空洞 H₂'];
+let pts = [], result = null;
+
+// ---------- サンプル ----------
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; }
+const SAMPLES = {
+  circle: () => Array.from({ length: 40 }, (_, i) => { const t = i / 40 * 2 * Math.PI; return [5*Math.cos(t)+gauss()*.3, 5*Math.sin(t)+gauss()*.3]; }),
+  two: () => [...Array.from({ length: 30 }, (_, i) => { const t = i/30*2*Math.PI; return [3*Math.cos(t)-4+gauss()*.2, 3*Math.sin(t)+gauss()*.2]; }),
+              ...Array.from({ length: 24 }, (_, i) => { const t = i/24*2*Math.PI; return [2*Math.cos(t)+5+gauss()*.2, 2*Math.sin(t)+gauss()*.2]; })],
+  random: () => Array.from({ length: 50 }, () => [Math.random()*10, Math.random()*10]),
+  sphere: () => Array.from({ length: 45 }, (_, i) => { const z = 1-2*(i+.5)/45, t = Math.sqrt(1-z*z), a = i*2.39996; return [3*t*Math.cos(a), 3*t*Math.sin(a), 3*z]; }),
+};
+document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => {
+  const s = b.dataset.s, p = SAMPLES[s]();
+  $('pts').value = p.map((q) => q.map((x) => x.toFixed(3)).join(' ')).join('\n');
+  $('maxDim').value = s === 'sphere' ? '2' : '1';
+  $('maxR').value = s === 'sphere' ? '2.2' : '';
+  run();
+});
+
+// ---------- 計算 ----------
+function parse() {
+  return $('pts').value.split('\n').map((l) => l.trim()).filter(Boolean)
+    .map((l) => l.split(/[\s,;]+/).map(Number));
+}
+async function run() {
+  $('err').textContent = '';
+  pts = parse();
+  $('run').disabled = true; $('run').textContent = '計算中…';
+  try {
+    const r = await fetch('/api/ph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ points: pts, maxDim: +$('maxDim').value, maxR: +$('maxR').value || 0 }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'エラー');
+    result = j;
+    $('rs').value = 0;
+    draw();
+  } catch (e) { $('err').textContent = e.message; }
+  $('run').disabled = false; $('run').textContent = '計算する';
+}
+$('run').onclick = run;
+$('th').oninput = () => { $('thv').textContent = $('th').value + '%'; draw(); };
+$('rs').oninput = draw;
+
+// ---------- 描画 ----------
+function curR() { return result ? +$('rs').value / 1000 * result.maxR : 0; }
+
+function drawBalls() {
+  const cv = $('cv'), g = cv.getContext('2d'), W = cv.width;
+  g.clearRect(0, 0, W, W);
+  if (!pts.length || pts[0].length < 2) return;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const r = curR();
+  const x0 = Math.min(...xs) - r, x1 = Math.max(...xs) + r, y0 = Math.min(...ys) - r, y1 = Math.max(...ys) + r;
+  const s = (W - 30) / Math.max(x1 - x0, y1 - y0, 1e-9);
+  const X = (x) => 15 + (x - x0) * s, Y = (y) => W - 15 - (y - y0) * s;
+  const css = getComputedStyle(document.body);
+  g.fillStyle = 'rgba(10,138,166,0.18)'; g.strokeStyle = 'rgba(10,138,166,0.55)';
+  for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), r * s, 0, 7); g.fill(); g.stroke(); }
+  g.fillStyle = css.color;
+  for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); g.fill(); }
+}
+
+function niceTicks(max) {
+  return Array.from({ length: 6 }, (_, i) => max * i / 5);
+}
+
+function drawBarcode() {
+  if (!result) { $('svgbox').innerHTML = '<p style="color:var(--muted)">「計算する」を押すとバーコードが表示されます</p>'; return; }
+  const W = 900, L = 60, R = 70, T = 40, rowH = 14, barH = 6;
+  const maxR = result.maxR, th = $('th').value / 100 * maxR;
+  const x = (v) => L + (v / maxR) * (W - L - R);
+  const dims = [...new Set(result.bars.map((b) => b.dim))].sort();
+  let y = T, body = '', hidden = 0;
+  for (const d of dims) {
+    const all = result.bars.filter((b) => b.dim === d);
+    const bars = all.filter((b) => b.death === null || b.death - b.birth >= th);
+    hidden += all.length - bars.length;
+    body += `<text x="${L - 40}" y="${y}" font-size="15" font-weight="700" fill="${COL[d]}">${HEAD[d]} ・ ${bars.length}本</text>`;
+    y += 20;
+    bars.forEach((b, i) => {
+      const inf = b.death === null;
+      const x0 = x(b.birth), x1 = inf ? x(maxR) : x(b.death), cy = y + i * rowH;
+      const label = d === 0 ? `<text x="${L - 14}" y="${cy + 3}" text-anchor="end" font-size="10" fill="var(--muted)">C${i + 1}</text>` : '';
+      body += label +
+        `<line x1="${x0}" y1="${cy}" x2="${x1}" y2="${cy}" stroke="${COL[d]}" stroke-width="${inf ? barH + 1 : barH}" stroke-linecap="round" opacity="${inf ? 1 : .55}"/>` +
+        `<title>H${d}: birth=${b.birth.toFixed(3)}, death=${inf ? '∞' : b.death.toFixed(3)}</title>` +
+        (inf ? `<path d="M${x1 + 6} ${cy} l-8 -5 v10z" fill="${COL[d]}"/><text x="${x1 + 12}" y="${cy + 4}" font-size="12" fill="${COL[d]}">∞</text>` : '');
+    });
+    y += bars.length * rowH + 24;
+  }
+  const H = y + 30, base = y - 14;
+  let grid = '';
+  for (const t of niceTicks(maxR)) {
+    grid += `<line x1="${x(t)}" y1="${T - 10}" x2="${x(t)}" y2="${base}" stroke="var(--line)"/>` +
+            `<text x="${x(t)}" y="${base + 18}" text-anchor="middle" font-size="12" fill="var(--muted)">${t.toFixed(1)}</text>`;
+  }
+  grid += `<line x1="${x(maxR)}" y1="${T - 10}" x2="${x(maxR)}" y2="${base}" stroke="var(--h0)" stroke-dasharray="4 4"/>` +
+          `<text x="${x(maxR)}" y="${T - 18}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">r=${maxR.toFixed(2)}</text>` +
+          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r</text>`;
+  const cr = curR();
+  const cur = cr > 0 ? `<line x1="${x(cr)}" y1="${T - 10}" x2="${x(cr)}" y2="${base}" stroke="#d33" stroke-width="1.5"/>` : '';
+  const note = hidden ? `短い棒 ${hidden} 本を非表示(点数 ${result.nPoints}・単体 ${result.nSimplices.toLocaleString()})` : `点数 ${result.nPoints}・単体 ${result.nSimplices.toLocaleString()}`;
+  $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${cur}` +
+    `<text x="0" y="${H + 14}" font-size="12" fill="var(--muted)">${note}</text></svg>`;
+}
+
+function draw() { $('rv').textContent = curR().toFixed(2); drawBalls(); drawBarcode(); }
+
+$('pts').value = SAMPLES.circle().map((q) => q.map((x) => x.toFixed(3)).join(' ')).join('\n');
+run();
+</script>
+</body>
+</html>

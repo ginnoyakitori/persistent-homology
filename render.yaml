@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: ph-barcode
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    plan: free
