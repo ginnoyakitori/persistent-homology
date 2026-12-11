@@ -57,6 +57,9 @@
           <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
         <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
       </div>
+      <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
+      <input type="file" id="fontfile" accept=".ttc,.otf,.ttf">
+      <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは画素で計算します。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
       <div id="err"></div>
     </div>
     <div class="card">
@@ -81,6 +84,8 @@
   </div>
 </main>
 
+<script src="vendor.js"></script>
+<script src="vector.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const FONTS = {
@@ -128,11 +133,52 @@ function rasterize(ch, S) {
   return { ink: s, px, x: X, y: Y };   // 画像と、同じ字形をベクターで描くためのパラメータ
 }
 
+// ---------- ベクター計算(読み込んだフォントの輪郭を使う) ----------
+let vfont = null, vid = 0;
+$('fontfile').onchange = async (e) => {
+  const file = e.target.files[0];
+  let msg = '';
+  vfont = null;
+  if (file) {
+    try {
+      const f = Vendor.openFont(await file.arrayBuffer());
+      vfont = f.fonts ? f.fonts[0] : f;
+      vid++;
+      $('vinfo').textContent = `ベクター計算中: ${vfont.fullName}(太さは別のファイルを選んで変えます)`;
+    } catch (err) { msg = 'フォントを読み込めませんでした: ' + err.message; }
+  }
+  if (!vfont) $('vinfo').textContent = '画素で計算します。';
+  ['font', 'weight', 'size'].forEach((id) => $(id).disabled = !!vfont);
+  note = msg;
+  schedule();
+};
+function analyzeVector() {
+  const key = ['v', vid, cur, +$('maxR').value || 0].join('|');
+  if (!cache.has(key)) {
+    const cp = cur.codePointAt(0);
+    if (!vfont.hasGlyphForCodePoint(cp)) throw new Error('このフォントには「' + cur + '」がありません');
+    const g = vfont.glyphForCodePoint(cp);
+    const cmds = VectorPH.normalize(g.path.commands, g.path.bbox);
+    const j = VectorPH.computeVectorPH(cmds, Vendor.Delaunator, +$('maxR').value || 0);
+    const path = new Path2D();
+    for (const c of cmds) path[c.command](...c.args);
+    j.view = { path };
+    cache.set(key, j);
+  }
+  return cache.get(key);
+}
+
 // ---------- 計算 ----------
 let note = '';
 async function analyze() {
   $('err').textContent = note; note = '';
   if (!cur) { result = null; draw(); return; }
+  if (vfont) {
+    ++token;
+    try { result = analyzeVector(); } catch (e) { result = null; $('err').textContent = e.message; }
+    draw();
+    return;
+  }
   const S = +$('size').value, maxR = (+$('maxR').value || 0) * S / BASE;   // 入力は96px換算
   const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
   const my = ++token;
@@ -203,14 +249,24 @@ function drawGlyph() {
   if (off.width !== cv.width) { off.width = cv.width; off.height = cv.height; }
   const og = off.getContext('2d');
   og.clearRect(0, 0, off.width, off.height);
-  const v = result.view, k = cv.width / result.w, r = curR() * cv.width / BASE;   // r は96px換算
   const c = dark() ? '#e6eef2' : '#1d2a33';
+  og.lineJoin = 'round'; og.lineCap = 'round';
+  og.fillStyle = c; og.strokeStyle = c;
+  if (result.view.path) {   // 輪郭データをそのまま描く(座標は 96×96)
+    og.save();
+    og.scale(cv.width / BASE, cv.width / BASE);
+    og.lineWidth = 2 * curR();
+    og.fill(result.view.path, 'nonzero');
+    if (curR() > 0) og.stroke(result.view.path);
+    og.restore();
+  } else {
+  const v = result.view, k = cv.width / result.w, r = curR() * cv.width / BASE;   // r は96px換算
   og.font = `${v.weight} ${v.px * k}px ${v.family}`;
   og.textAlign = 'center'; og.textBaseline = 'middle';
-  og.lineJoin = 'round'; og.lineCap = 'round';
-  og.fillStyle = c; og.strokeStyle = c; og.lineWidth = 2 * r;
+  og.lineWidth = 2 * r;
   og.fillText(v.ch, v.x * k, v.y * k);
   if (r > 0) og.strokeText(v.ch, v.x * k, v.y * k);
+  }
   g.globalAlpha = +$('op').value / 100;     // 不透明に描いた全体へ透明度をかける
   g.drawImage(off, 0, 0);
   g.globalAlpha = 1;
@@ -250,7 +306,7 @@ function drawBarcode() {
           `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r(96px換算)</text>`;
   bc = { L, R, W, maxR };
   const mark = `<line id="mk" x1="${L}" y1="${T - 10}" x2="${L}" y2="${base}" stroke="var(--accent)" stroke-width="1.5" style="opacity:0"/>`;
-  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・解像度 ${result.w}×${result.h})`;
+  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・${result.view.path ? 'ベクター計算' : `解像度 ${result.w}×${result.h}`})`;
   $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${mark}` +
     `<text x="0" y="${H + 14}" font-size="12" fill="var(--muted)">${note}</text></svg>`;
 }
