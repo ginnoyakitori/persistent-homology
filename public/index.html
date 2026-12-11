@@ -29,6 +29,11 @@
   #err { color:#d33; font-size:13px; min-height:18px; margin-top:6px; }
   #chart { margin-top:16px; }
   svg text { font-family:inherit; }
+  #txt { height:88px; font-size:22px; letter-spacing:.06em; font-family:inherit; }
+  .hint { font-size:12px; color:var(--muted); margin:4px 0 8px; line-height:1.6; }
+  #cnt { font-size:12px; color:var(--muted); margin-top:8px; }
+  details { margin-top:10px; font-size:13px; }
+  details summary { cursor:pointer; color:var(--muted); }
   .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .sl input { flex:1; }
 </style>
@@ -40,21 +45,37 @@
 
   <div class="grid">
     <div class="card">
-      <b style="font-size:14px">入力(1行1点: x y [z])</b>
-      <textarea id="pts" spellcheck="false"></textarea>
-      <div class="row">
-        <button data-s="circle">円</button>
-        <button data-s="two">2つの円</button>
-        <button data-s="random">ランダム</button>
-        <button data-s="sphere">球面(3D)</button>
-      </div>
+      <b style="font-size:14px">文字を入力</b>
+      <div class="hint">ひらがな・カタカナ・漢字・英数字・記号など、どんな文字でも入力できます。文字1種類が1つの点になります(同じ文字は1点)。</div>
+      <textarea id="txt" spellcheck="false" placeholder="ここに入力(例: パーシステントホモロジー)">パーシステントホモロジー</textarea>
       <div class="grid" style="gap:10px">
-        <div><label>最大次元(0=島, 1=穴, 2=空洞)</label>
+        <div><label>文字の配置</label>
+          <select id="layout"><option value="auto">自動(文字種ごとに配置)</option><option value="unicode">Unicode表(全文字共通)</option></select></div>
+        <div><label>最大次元(0=島, 1=穴)</label>
           <select id="maxDim"><option value="1">H1まで</option><option value="0">H0のみ</option><option value="2">H2まで(3D・重い)</option></select></div>
         <div><label>最大 r(空欄=自動)</label><input type="number" id="maxR" step="any" min="0"></div>
+        <div id="cnt"></div>
       </div>
-      <div class="row"><button class="primary" id="run">計算する</button></div>
+      <div class="row"><button id="clr">クリア</button></div>
       <div id="err"></div>
+      <details>
+        <summary>文字の配置のしくみ</summary>
+        <div class="hint">
+          <b>自動</b>: ひらがな・カタカナは五十音表(行×段)に置き、濁音・半濁音・小書き文字は元の文字の斜め隣に置きます(カタカナは別の領域)。英数字は QWERTY キー配列の位置です。漢字などその他の文字は、Unicode の文字コード順に128列で折り返した表の位置に置きます。漢字の文字コード順は部首・画数順にほぼ対応するので、似た字は近くに並びます。<br>
+          <b>Unicode表</b>: すべての文字を、文字種に関係なく上記のコード表の位置に置きます。
+        </div>
+      </details>
+      <details>
+        <summary>座標を直接入力・サンプル</summary>
+        <textarea id="pts" spellcheck="false" placeholder="x y [z] を1行1点" style="font-size:12px;letter-spacing:0"></textarea>
+        <div class="row">
+          <button data-s="circle">円</button>
+          <button data-s="two">2つの円</button>
+          <button data-s="random">ランダム</button>
+          <button data-s="sphere">球面(3D)</button>
+          <button class="primary" id="run">座標から計算</button>
+        </div>
+      </details>
     </div>
     <div class="card">
       <b style="font-size:14px">膨らませた球(x–y 平面)</b>
@@ -74,7 +95,7 @@
 const $ = (id) => document.getElementById(id);
 const COL = ['var(--h0)', 'var(--h1)', 'var(--h2)'];
 const HEAD = ['島 H₀', '穴 H₁', '空洞 H₂'];
-let pts = [], result = null;
+let pts = [], labels = [], result = null;
 
 // ---------- サンプル ----------
 function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; }
@@ -90,6 +111,7 @@ document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => {
   $('pts').value = p.map((q) => q.map((x) => x.toFixed(3)).join(' ')).join('\n');
   $('maxDim').value = s === 'sphere' ? '2' : '1';
   $('maxR').value = s === 'sphere' ? '2.2' : '';
+  labels = []; $('txt').value = '';
   run();
 });
 
@@ -113,7 +135,7 @@ async function run() {
   } catch (e) { $('err').textContent = e.message; }
   $('run').disabled = false; $('run').textContent = '計算する';
 }
-$('run').onclick = run;
+$('run').onclick = () => { labels = []; run(); };
 $('th').oninput = () => { $('thv').textContent = $('th').value + '%'; draw(); };
 $('rs').oninput = draw;
 
@@ -134,6 +156,10 @@ function drawBalls() {
   for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), r * s, 0, 7); g.fill(); g.stroke(); }
   g.fillStyle = css.color;
   for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); g.fill(); }
+  if (labels.length === pts.length) {
+    g.font = 'bold 15px sans-serif'; g.textAlign = 'center';
+    pts.forEach((p, i) => g.fillText(labels[i], X(p[0]), Y(p[1]) - 7));
+  }
 }
 
 function niceTicks(max) {
@@ -182,8 +208,79 @@ function drawBarcode() {
 
 function draw() { $('rv').textContent = curR().toFixed(2); drawBalls(); drawBarcode(); }
 
-$('pts').value = SAMPLES.circle().map((q) => q.map((x) => x.toFixed(3)).join(' ')).join('\n');
-run();
+
+// ---------- 文字入力 ----------
+const KANA_ROWS = ['あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や_ゆ_よ','らりるれろ','わゐ_ゑを','ん'];
+const KANA = {};
+KANA_ROWS.forEach((str, r) => [...str].forEach((c, i) => { if (c !== '_') KANA[c] = [i, r]; }));
+const SMALL = { 'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ゎ':'わ','ゕ':'か','ゖ':'け' };
+const QROWS = [[0, '1234567890-='], [0.5, 'qwertyuiop[]'], [0.75, "asdfghjkl;'"], [1.25, 'zxcvbnm,./']];
+const QWERTY = {};
+QROWS.forEach(([off, str], r) => [...str].forEach((c, i) => { QWERTY[c] = [off + i, -r]; }));
+const SHIFTED = { '!':'1','@':'2','#':'3','$':'4','%':'5','^':'6','&':'7','*':'8','(':'9',')':'0','_':'-','+':'=',
+                  '{':'[','}':']',':':';','"':"'",'<':',','>':'.','?':'/' };
+
+function kanaPos(ch) {
+  if (ch === 'ー') return [2, -11];
+  const d = ch.normalize('NFD');
+  let base = d[0], mark = d[1], off = 0;
+  const cp = base.codePointAt(0);
+  if (cp >= 0x30A1 && cp <= 0x30F6) { base = String.fromCodePoint(cp - 0x60); off = 7; }   // カタカナは別領域
+  else if (!(cp >= 0x3041 && cp <= 0x3096)) return null;
+  let dx = 0, dy = 0;
+  if (mark === '\u3099') { dx = .3; dy = .3; }        // 濁点
+  else if (mark === '\u309A') { dx = .3; dy = -.3; }  // 半濁点
+  if (SMALL[base]) { base = SMALL[base]; dx -= .3; dy += .3; }  // 小書き
+  const p = KANA[base];
+  return p ? [p[0] + off + dx, -(p[1] + dy)] : null;
+}
+
+function charPos(ch, mode) {
+  const cp = ch.codePointAt(0);
+  const uni = (off) => [off + (cp % 128) / 10, -Math.floor(cp / 128) / 10];
+  if (mode === 'unicode') return uni(0);
+  const kp = kanaPos(ch);
+  if (kp) return kp;
+  if (QWERTY[ch]) return [QWERTY[ch][0] + 14, QWERTY[ch][1]];
+  if (QWERTY[SHIFTED[ch]]) { const q = QWERTY[SHIFTED[ch]]; return [q[0] + 14.3, q[1] - 0.3]; }  // Shift記号は元キーの斜め隣
+  return uni(30);
+}
+
+function textToPoints(text, mode) {
+  const seen = new Set(), P = [], L = [];
+  for (const raw of [...text]) {
+    for (const c of [...raw.normalize('NFKC')]) {
+      if (/[\s\p{M}\p{C}]/u.test(c)) continue;      // 空白・結合記号・制御文字は無視
+      const ch = /[A-Za-z]/.test(c) ? c.toLowerCase() : c;
+      if (seen.has(ch)) continue;
+      seen.add(ch);
+      P.push(charPos(ch, mode)); L.push(ch);
+    }
+  }
+  return { P, L };
+}
+
+let timer = null;
+function update() {
+  const { P, L } = textToPoints($('txt').value, $('layout').value);
+  clearTimeout(timer);
+  $('cnt').textContent = P.length + ' 種類の文字';
+  if (P.length < 2) {
+    result = null; pts = []; labels = [];
+    $('err').textContent = '2種類以上の文字を入力してください';
+    draw(); return;
+  }
+  $('err').textContent = '';
+  $('pts').value = P.map((p) => p.map((x) => +x.toFixed(3)).join(' ')).join('\n');
+  labels = L;
+  timer = setTimeout(run, 250);
+}
+$('txt').addEventListener('input', (e) => { if (!e.isComposing) update(); });
+$('txt').addEventListener('compositionend', update);
+$('layout').onchange = update;
+$('clr').onclick = () => { $('txt').value = ''; update(); $('txt').focus(); };
+
+update();
 </script>
 </body>
 </html>
