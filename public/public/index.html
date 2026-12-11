@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文字を太らせるパーシステントホモロジー</title>
+<style>
+  :root { --bg:#fff; --fg:#1d2a33; --muted:#6b7a85; --line:#e6ecef; --card:#f6f9fa;
+          --h0:#0a8aa6; --h1:#2e9e6e; --accent:#d33; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12181c; --fg:#e6eef2; --muted:#92a3ad; --line:#26323a; --card:#1a2329; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1120px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.lead { color:var(--muted); font-size:13px; margin:0 0 16px; line-height:1.7; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .grid.main { grid-template-columns:minmax(250px,.7fr) 1.5fr; }
+  @media (max-width:760px) { .grid.main { grid-template-columns:1fr; } }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  label { font-size:12px; color:var(--muted); display:block; margin:10px 0 2px; }
+  input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
+  #txt { font-size:20px; padding:5px 10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { padding:6px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-size:15px; font-family:inherit; }
+  button.on { background:var(--h0); border-color:var(--h0); color:#fff; }
+  #chips button { font-size:20px; min-width:40px; }
+  canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
+  #err { color:#d33; font-size:13px; min-height:18px; margin-top:8px; }
+  #chart { margin-top:16px; }
+  svg text { font-family:inherit; }
+  .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
+  .sl input { flex:1; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.7; margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>文字を太らせるパーシステントホモロジー</h1>
+  <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。</p>
+
+  <div class="grid main">
+    <div class="card">
+      <b style="font-size:14px">文字を入力</b>
+      <input type="text" id="txt" value="あ" autocomplete="off" spellcheck="false" placeholder="ひらがな・漢字・英数字など">
+      <div class="hint" style="margin-top:4px">ひらがな・カタカナ・漢字・英数字・記号など、フォントで表示できる文字なら何でも使えます。複数入力すると、下のボタンで切り替えられます(最後に入力した文字が選ばれます)。</div>
+      <div class="row" id="chips"></div>
+      <div class="g2">
+        <div><label>フォント</label>
+          <select id="font"><option value="noto" selected>Noto Sans JP(どの端末でも同じ)</option><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
+        <div><label>太さ</label>
+          <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
+        <div><label>解像度(高いほど精密・やや重い)</label>
+          <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
+        <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
+      </div>
+      <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
+      <input type="file" id="fontfile" accept=".ttc,.otf,.ttf">
+      <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは上のフォントを使います。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
+      <div id="err"></div>
+    </div>
+    <div class="card">
+      <b style="font-size:14px">線を太らせた様子</b>
+      <canvas id="cv" width="900" height="900" style="margin-top:8px"></canvas>
+      <div class="row" style="align-items:center;margin-top:10px">
+        <button id="play">▶ 再生</button>
+        <button id="rewind" title="最初に戻る">⏮</button>
+        <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
+      </div>
+      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
+      <div class="sl"><span>透明度</span><input type="range" id="op" min="10" max="100" value="100"><span id="opv" style="min-width:64px;text-align:right">100%</span></div>
+      <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
+    </div>
+  </div>
+
+  <div class="card" id="chart">
+    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 未満)</span>
+      <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
+    <div id="svgbox"></div>
+  </div>
+</main>
+
+<script src="vendor.js"></script>
+<script src="vector.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const FONTS = {
+  hiragino: '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans JP",sans-serif',
+  gothic: '"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",sans-serif',
+  mincho: '"Hiragino Mincho ProN","Yu Mincho","MS Mincho","Noto Serif JP",serif',
+  mono: '"MS Gothic","Osaka-Mono","Noto Sans Mono CJK JP",monospace',
+};
+const BASE = 96, RS_MAX = 2000, DURATION = 8;   // DURATION: 1×で端まで進む秒数
+const COL = ['var(--h0)', 'var(--h1)'];
+const HEAD = ['島 H₀', '穴 H₁'];
+let chars = [], cur = '', result = null, token = 0, timer = null;
+const cache = new Map();
+const off = document.createElement('canvas');
+
+// ---------- 文字を白黒画像にする ----------
+function rasterize(ch, S) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const base = S * 0.72;
+  const paint = (px, x, y) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `${$('weight').value} ${px}px ${FONTS[$('font').value]}`;
+    g.fillText(ch, x, y);
+  };
+  const bbox = () => {
+    const d = g.getImageData(0, 0, S, S).data;
+    let x0 = S, y0 = S, x1 = -1, y1 = -1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++)
+      if (d[(y * S + x) * 4] < 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+  };
+  paint(base, S / 2, S / 2);
+  let b = bbox();
+  if (!b) return null;
+  const k = Math.min(1, 0.72 * S / Math.max(b.x1 - b.x0, b.y1 - b.y0));   // 余白を残す(太らせても枠に届かないように)
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const px = base * k, X = S / 2 - (cx - S / 2) * k, Y = S / 2 - (cy - S / 2) * k;
+  paint(px, X, Y);     // 中央寄せ
+  const d = g.getImageData(0, 0, S, S).data;
+  let s = '';
+  for (let i = 0; i < S * S; i++) s += d[i * 4] < 128 ? '1' : '0';
+  return { ink: s, px, x: X, y: Y };   // 画像と、同じ字形をベクターで描くためのパラメータ
+}
+
+// ---------- ベクター計算(読み込んだフォントの輪郭を使う) ----------
+let vfont = null, userFont = false;
+const bundled = new Map();   // 太さ → 同梱フォント(読み込み中の Promise)
+const NOTO = { 300: 'Light', 400: 'Regular', 700: 'Bold' };
+function loadBundled(w) {
+  if (!bundled.has(w)) {
+    const p = fetch(`fonts/NotoSansJP-${NOTO[w]}.otf`).then(async (r) => {
+      if (!r.ok) throw new Error('同梱フォントがありません(public/fonts を確認してください)');
+      return Vendor.openFont(await r.arrayBuffer());
+    });
+    p.catch(() => bundled.delete(w));
+    bundled.set(w, p);
+  }
+  return bundled.get(w);
+}
+$('fontfile').onchange = async (e) => {
+  const file = e.target.files[0];
+  let msg = '';
+  vfont = null;
+  if (file) {
+    try {
+      const f = Vendor.openFont(await file.arrayBuffer());
+      vfont = f.fonts ? f.fonts[0] : f;
+      userFont = true;
+      $('vinfo').textContent = `ベクター計算中: ${vfont.fullName}(太さは別のファイルを選んで変えます)`;
+    } catch (err) { msg = 'フォントを読み込めませんでした: ' + err.message; }
+  }
+  if (!vfont) { userFont = false; $('vinfo').textContent = '上で選んだフォントを使います。'; }
+  ['font', 'weight'].forEach((id) => $(id).disabled = userFont);
+  note = msg;
+  schedule();
+};
+function analyzeVector() {
+  const key = ['v', vfont.fullName, cur, +$('maxR').value || 0].join('|');
+  if (!cache.has(key)) {
+    const cp = cur.codePointAt(0);
+    if (!vfont.hasGlyphForCodePoint(cp)) throw new Error('このフォントには「' + cur + '」がありません');
+    const g = vfont.glyphForCodePoint(cp);
+    const cmds = VectorPH.normalize(g.path.commands, g.path.bbox);
+    const j = VectorPH.computeVectorPH(cmds, Vendor.Delaunator, +$('maxR').value || 0);
+    const path = new Path2D();
+    for (const c of cmds) path[c.command](...c.args);
+    j.view = { path };
+    cache.set(key, j);
+  }
+  return cache.get(key);
+}
+
+// ---------- 計算 ----------
+let note = '';
+async function analyze() {
+  $('err').textContent = note; note = '';
+  if (!cur) { result = null; draw(); return; }
+  const useNoto = !userFont && $('font').value === 'noto';
+  $('size').disabled = userFont || useNoto;
+  if (userFont || useNoto) {
+    const my = ++token;
+    if (useNoto) {
+      try {
+        const f = await loadBundled($('weight').value);
+        if (my !== token) return;
+        vfont = f;
+      } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } return; }
+    }
+    try { result = analyzeVector(); } catch (e) { result = null; $('err').textContent = e.message; }
+    draw();
+    return;
+  }
+  const S = +$('size').value, maxR = (+$('maxR').value || 0) * S / BASE;   // 入力は96px換算
+  const key = [cur, $('font').value, $('weight').value, S, maxR].join('|');
+  const my = ++token;
+  if (cache.has(key)) { result = cache.get(key); draw(); return; }
+  const ras = rasterize(cur, S);
+  if (!ras) { result = null; $('err').textContent = 'この文字は描画できませんでした'; draw(); return; }
+  try {
+    const r = await fetch('/api/glyph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ink: ras.ink, w: S, h: S, maxR }) });
+    const j = await r.json();
+    if (!r.ok && j.error === '画像サイズが不正です' && S > 160) {   // サーバーが古い版のとき
+      note = 'サーバーが古い版のため、解像度128で計算しました。server.js と glyph.js も push してください。';
+      $('size').value = '128';
+      return analyze();
+    }
+    if (!r.ok) throw new Error(j.error || 'エラー');
+    if (my !== token) return;
+    // 解像度に依存しないよう、r を 96px 換算にそろえる
+    const u = BASE / S;
+    j.maxR *= u;
+    j.bars = j.bars.map((b) => ({ dim: b.dim, birth: b.birth * u, death: b.death === null ? null : b.death * u }));
+    j.ink = ras.ink;
+    j.view = { ch: cur, px: ras.px, x: ras.x, y: ras.y, weight: $('weight').value, family: FONTS[$('font').value] };
+    cache.set(key, j);
+    result = j;
+    draw();
+  } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } }
+}
+const schedule = () => { clearTimeout(timer); timer = setTimeout(analyze, 200); };
+
+// ---------- 入力 ----------
+function readText() {
+  const all = [...$('txt').value].filter((c) => !/[\s\p{M}\p{C}]/u.test(c));
+  chars = [...new Set(all)];
+  cur = all.length ? all[all.length - 1] : '';
+  renderChips();
+  $('rs').value = 0;
+  schedule();
+}
+function renderChips() {
+  const box = $('chips');
+  box.innerHTML = '';
+  if (chars.length < 2) return;
+  chars.slice(0, 40).forEach((c) => {
+    const b = document.createElement('button');
+    b.textContent = c; b.className = c === cur ? 'on' : '';
+    b.onclick = () => { cur = c; $('rs').value = 0; renderChips(); schedule(); };
+    box.appendChild(b);
+  });
+}
+$('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
+$('txt').addEventListener('compositionend', readText);
+['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
+$('maxR').oninput = schedule;
+$('op').addEventListener('input', () => { $('opv').textContent = $('op').value + '%'; frame(); });
+$('rs').addEventListener('input', () => { setPlaying(false); frame(); });   // 自分で動かしたら自動再生は止める
+$('th').oninput = () => { $('thv').textContent = $('th').value; drawBarcode(); updateMarker(); };
+
+// ---------- 描画 ----------
+const curR = () => (result ? +$('rs').value / RS_MAX * result.maxR : 0);
+const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+
+function drawGlyph() {
+  // 文字そのものをベクターで描く。「太らせた領域」= 字形の塗り + 輪郭を太さ 2r の丸い線で縁取ったもの
+  const cv = $('cv'), g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (!result) return;
+  if (off.width !== cv.width) { off.width = cv.width; off.height = cv.height; }
+  const og = off.getContext('2d');
+  og.clearRect(0, 0, off.width, off.height);
+  const c = dark() ? '#e6eef2' : '#1d2a33';
+  og.lineJoin = 'round'; og.lineCap = 'round';
+  og.fillStyle = c; og.strokeStyle = c;
+  if (result.view.path) {   // 輪郭データをそのまま描く(座標は 96×96)
+    og.save();
+    og.scale(cv.width / BASE, cv.width / BASE);
+    og.lineWidth = 2 * curR();
+    og.fill(result.view.path, 'nonzero');
+    if (curR() > 0) og.stroke(result.view.path);
+    og.restore();
+  } else {
+  const v = result.view, k = cv.width / result.w, r = curR() * cv.width / BASE;   // r は96px換算
+  og.font = `${v.weight} ${v.px * k}px ${v.family}`;
+  og.textAlign = 'center'; og.textBaseline = 'middle';
+  og.lineWidth = 2 * r;
+  og.fillText(v.ch, v.x * k, v.y * k);
+  if (r > 0) og.strokeText(v.ch, v.x * k, v.y * k);
+  }
+  g.globalAlpha = +$('op').value / 100;     // 不透明に描いた全体へ透明度をかける
+  g.drawImage(off, 0, 0);
+  g.globalAlpha = 1;
+}
+
+function drawBarcode() {
+  if (!result) { $('svgbox').innerHTML = '<p style="color:var(--muted)">文字を入力するとバーコードが表示されます</p>'; return; }
+  const W = 900, L = 60, R = 70, T = 40, rowH = 14, barH = 6;
+  const maxR = result.maxR, th = +$('th').value;
+  const x = (v) => L + (v / maxR) * (W - L - R);
+  let y = T, body = '', hidden = 0;
+  for (const d of [0, 1]) {
+    const all = result.bars.filter((b) => b.dim === d);
+    const bars = all.filter((b) => b.death === null || b.death - b.birth >= th);
+    hidden += all.length - bars.length;
+    body += `<text x="${L - 40}" y="${y}" font-size="15" font-weight="700" fill="${COL[d]}">${HEAD[d]} ・ ${bars.length}本</text>`;
+    y += 20;
+    bars.forEach((b, i) => {
+      const inf = b.death === null;
+      const x0 = x(b.birth), x1 = inf ? x(maxR) : x(b.death), cy = y + i * rowH;
+      if (d === 0) body += `<text x="${L - 14}" y="${cy + 3}" text-anchor="end" font-size="10" fill="var(--muted)">C${i + 1}</text>`;
+      body += `<line x1="${x0}" y1="${cy}" x2="${x1}" y2="${cy}" stroke="${COL[d]}" stroke-width="${inf ? barH + 1 : barH}" stroke-linecap="round" opacity="${inf ? 1 : .55}"/>` +
+        `<title>H${d}: birth=${b.birth.toFixed(2)}, death=${inf ? '∞' : b.death.toFixed(2)}</title>` +
+        (inf ? `<path d="M${x1 + 6} ${cy} l-8 -5 v10z" fill="${COL[d]}"/><text x="${x1 + 12}" y="${cy + 4}" font-size="12" fill="${COL[d]}">∞</text>` : '');
+    });
+    y += Math.max(bars.length, 1) * rowH + 24;
+  }
+  const H = y + 30, base = y - 14;
+  let grid = '';
+  for (let i = 0; i <= 5; i++) {
+    const t = maxR * i / 5;
+    grid += `<line x1="${x(t)}" y1="${T - 10}" x2="${x(t)}" y2="${base}" stroke="var(--line)"/>` +
+            `<text x="${x(t)}" y="${base + 18}" text-anchor="middle" font-size="12" fill="var(--muted)">${t.toFixed(1)}</text>`;
+  }
+  grid += `<line x1="${x(maxR)}" y1="${T - 10}" x2="${x(maxR)}" y2="${base}" stroke="var(--h0)" stroke-dasharray="4 4"/>` +
+          `<text x="${x(maxR)}" y="${T - 18}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">r=${maxR.toFixed(2)}</text>` +
+          `<text x="${W - R + 20}" y="${base + 36}" text-anchor="end" font-size="11" fill="var(--muted)">太らせる幅 r(96px換算)</text>`;
+  bc = { L, R, W, maxR };
+  const mark = `<line id="mk" x1="${L}" y1="${T - 10}" x2="${L}" y2="${base}" stroke="var(--accent)" stroke-width="1.5" style="opacity:0"/>`;
+  const note = (hidden ? `短い棒 ${hidden} 本を非表示` : '') + `(文字「${cur}」・${result.view.path ? 'ベクター計算' : `解像度 ${result.w}×${result.h}`})`;
+  $('svgbox').innerHTML = `<svg viewBox="0 0 ${W} ${H + 20}" width="100%">${grid}${body}${mark}` +
+    `<text x="0" y="${H + 14}" font-size="12" fill="var(--muted)">${note}</text></svg>`;
+}
+
+let bc = null;
+function updateMarker() {
+  const m = $('mk');
+  if (!m || !bc || !result) return;
+  const xx = bc.L + (curR() / bc.maxR) * (bc.W - bc.L - bc.R);
+  m.setAttribute('x1', xx); m.setAttribute('x2', xx);
+  m.style.opacity = curR() > 0 ? 1 : 0;
+}
+function frame() { $('rv').textContent = curR().toFixed(2); drawGlyph(); updateMarker(); }   // 毎フレーム(軽い)
+function draw() { drawBarcode(); frame(); }                                               // 結果が変わったとき
+
+// ---------- スライダーと自動再生 ----------
+let playing = false, last = 0, holdUntil = 0;
+function setPlaying(p) {
+  playing = p; holdUntil = 0;
+  $('play').textContent = p ? '⏸ 一時停止' : '▶ 再生';
+  if (p) { if (+$('rs').value >= RS_MAX) $('rs').value = 0; last = performance.now(); requestAnimationFrame(tick); }
+}
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;   // タブ復帰時の飛びを防ぐ
+  let v = +$('rs').value;
+  if (holdUntil) { if (now >= holdUntil) { holdUntil = 0; v = 0; } }   // 端で少し止まってから先頭へ
+  else {
+    v += dt * (+$('speed').value) * RS_MAX / DURATION;
+    if (v >= RS_MAX) {
+      v = RS_MAX;
+      if ($('loop').checked) holdUntil = now + 800;
+      else { $('rs').value = v; frame(); setPlaying(false); return; }
+    }
+  }
+  $('rs').value = v; frame();
+  requestAnimationFrame(tick);
+}
+$('play').onclick = () => setPlaying(!playing);
+$('rewind').onclick = () => { $('rs').value = 0; holdUntil = 0; frame(); };
+
+readText();
+</script>
+</body>
+</html>

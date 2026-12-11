@@ -50,7 +50,7 @@
       <div class="row" id="chips"></div>
       <div class="g2">
         <div><label>フォント</label>
-          <select id="font"><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
+          <select id="font"><option value="noto" selected>Noto Sans JP(どの端末でも同じ)</option><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
         <div><label>太さ</label>
           <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
         <div><label>解像度(高いほど精密・やや重い)</label>
@@ -59,7 +59,7 @@
       </div>
       <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
       <input type="file" id="fontfile" accept=".ttc,.otf,.ttf">
-      <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは画素で計算します。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
+      <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは上のフォントを使います。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
       <div id="err"></div>
     </div>
     <div class="card">
@@ -134,7 +134,20 @@ function rasterize(ch, S) {
 }
 
 // ---------- ベクター計算(読み込んだフォントの輪郭を使う) ----------
-let vfont = null, vid = 0;
+let vfont = null, userFont = false;
+const bundled = new Map();   // 太さ → 同梱フォント(読み込み中の Promise)
+const NOTO = { 300: 'Light', 400: 'Regular', 700: 'Bold' };
+function loadBundled(w) {
+  if (!bundled.has(w)) {
+    const p = fetch(`fonts/NotoSansJP-${NOTO[w]}.otf`).then(async (r) => {
+      if (!r.ok) throw new Error('同梱フォントがありません(public/fonts を確認してください)');
+      return Vendor.openFont(await r.arrayBuffer());
+    });
+    p.catch(() => bundled.delete(w));
+    bundled.set(w, p);
+  }
+  return bundled.get(w);
+}
 $('fontfile').onchange = async (e) => {
   const file = e.target.files[0];
   let msg = '';
@@ -143,17 +156,17 @@ $('fontfile').onchange = async (e) => {
     try {
       const f = Vendor.openFont(await file.arrayBuffer());
       vfont = f.fonts ? f.fonts[0] : f;
-      vid++;
+      userFont = true;
       $('vinfo').textContent = `ベクター計算中: ${vfont.fullName}(太さは別のファイルを選んで変えます)`;
     } catch (err) { msg = 'フォントを読み込めませんでした: ' + err.message; }
   }
-  if (!vfont) $('vinfo').textContent = '画素で計算します。';
-  ['font', 'weight', 'size'].forEach((id) => $(id).disabled = !!vfont);
+  if (!vfont) { userFont = false; $('vinfo').textContent = '上で選んだフォントを使います。'; }
+  ['font', 'weight'].forEach((id) => $(id).disabled = userFont);
   note = msg;
   schedule();
 };
 function analyzeVector() {
-  const key = ['v', vid, cur, +$('maxR').value || 0].join('|');
+  const key = ['v', vfont.fullName, cur, +$('maxR').value || 0].join('|');
   if (!cache.has(key)) {
     const cp = cur.codePointAt(0);
     if (!vfont.hasGlyphForCodePoint(cp)) throw new Error('このフォントには「' + cur + '」がありません');
@@ -173,8 +186,17 @@ let note = '';
 async function analyze() {
   $('err').textContent = note; note = '';
   if (!cur) { result = null; draw(); return; }
-  if (vfont) {
-    ++token;
+  const useNoto = !userFont && $('font').value === 'noto';
+  $('size').disabled = userFont || useNoto;
+  if (userFont || useNoto) {
+    const my = ++token;
+    if (useNoto) {
+      try {
+        const f = await loadBundled($('weight').value);
+        if (my !== token) return;
+        vfont = f;
+      } catch (e) { if (my === token) { result = null; $('err').textContent = e.message; draw(); } return; }
+    }
     try { result = analyzeVector(); } catch (e) { result = null; $('err').textContent = e.message; }
     draw();
     return;
