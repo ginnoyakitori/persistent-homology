@@ -20,8 +20,7 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
   .grid.main { grid-template-columns:1fr; }
   .grid.main .g2 { grid-template-columns:repeat(4,1fr); }
-  .grid.viz { grid-template-columns:minmax(300px,.8fr) 1.2fr; align-items:start; margin-top:16px; }
-  @media (max-width:900px) { .grid.viz { grid-template-columns:1fr; } .grid.main .g2 { grid-template-columns:1fr 1fr; } }
+  @media (max-width:900px) { .grid.main .g2 { grid-template-columns:1fr 1fr; } }
   .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   label { font-size:12px; color:var(--muted); display:block; margin:10px 0 2px; }
   input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
@@ -66,24 +65,22 @@
     </div>
   </div>
 
-  <div class="grid viz">
-    <div class="card">
-      <b style="font-size:14px">線を太らせた様子</b>
-      <canvas id="cv" width="900" height="900" style="margin-top:8px"></canvas>
-      <div class="row" style="align-items:center;margin-top:10px">
-        <button id="play">▶ 再生</button>
-        <button id="rewind" title="最初に戻る">⏮</button>
-        <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
-        <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
-      </div>
-      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
-      <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
-    </div>
-    <div class="card" id="chart">
-    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 未満)</span>
-      <input type="range" id="th" min="0" max="5" step="0.1" value="0"><span id="thv">0</span></div>
+  <div class="card" style="margin-top:16px">
+    <b style="font-size:14px">線を太らせた様子</b>
+    <canvas id="cv" width="900" height="900" style="margin:8px auto 0;max-width:460px"></canvas>
+  </div>
+
+  <div class="card" id="chart" style="margin-top:16px">
     <div id="svgbox"></div>
+    <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
+    <div class="row" style="align-items:center;margin-top:10px">
+      <button id="play">▶ 再生</button>
+      <button id="rewind" title="最初に戻る">⏮</button>
+      <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
     </div>
+    <div class="sl"><span>短い棒を隠す(幅 未満)</span>
+      <input type="range" id="th" min="0" max="5" step="0.1" value="0"><span id="thv">0</span></div>
   </div>
 </main>
 
