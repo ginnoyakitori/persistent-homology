@@ -30,7 +30,7 @@
   #chips button { font-size:20px; min-width:40px; }
   canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
   #err { color:#d33; font-size:13px; min-height:18px; margin-top:8px; }
-  #chart { margin-top:16px; }
+  .card + .card { margin-top:16px; }
   svg text { font-family:inherit; }
   .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .sl input { flex:1; }
@@ -42,45 +42,46 @@
   <h1>文字を太らせるパーシステントホモロジー</h1>
   <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。 <a href="list.html">文字一覧(島・穴の数で絞り込み)</a></p>
 
-  <div class="grid main">
-    <div class="card">
-      <b style="font-size:14px">文字を入力</b>
-      <input type="text" id="txt" value="あ" autocomplete="off" spellcheck="false" placeholder="ひらがな・漢字・英数字など">
-      <div class="hint" style="margin-top:4px">ひらがな・カタカナ・漢字・英数字・記号など、フォントで表示できる文字なら何でも使えます。複数入力すると、下のボタンで切り替えられます(最後に入力した文字が選ばれます)。</div>
-      <div class="row" id="chips"></div>
-      <div class="g2">
-        <div><label>フォント</label>
-          <select id="font"><option value="noto" selected>Noto Sans JP(どの端末でも同じ)</option><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
-        <div><label>太さ</label>
-          <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
-        <div><label>解像度(高いほど精密・やや重い)</label>
-          <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
-        <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
-      </div>
-      <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
-      <input type="file" id="fontfile" accept=".ttc,.otf,.ttf">
-      <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは上のフォントを使います。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
-      <div id="err"></div>
+  <div class="card">
+    <b style="font-size:14px">文字を入力</b>
+    <input type="text" id="txt" value="あ" autocomplete="off" spellcheck="false" placeholder="ひらがな・漢字・英数字など">
+    <div class="hint" style="margin-top:4px">ひらがな・カタカナ・漢字・英数字・記号など、フォントで表示できる文字なら何でも使えます。複数入力すると、下のボタンで切り替えられます(最後に入力した文字が選ばれます)。</div>
+    <div class="row" id="chips"></div>
+    <div class="g2">
+      <div><label>フォント</label>
+        <select id="font"><option value="noto" selected>Noto Sans JP(どの端末でも同じ)</option><option value="hiragino">ヒラギノ角ゴ(iPad・Macの標準)</option><option value="gothic">ゴシック体</option><option value="mincho">明朝体</option><option value="mono">等幅</option></select></div>
+      <div><label>太さ</label>
+        <select id="weight"><option value="300">細め</option><option value="400" selected>通常</option><option value="700">太字</option></select></div>
+      <div><label>解像度(高いほど精密・やや重い)</label>
+        <select id="size"><option value="128">128 × 128(軽い)</option><option value="192">192 × 192</option><option value="256" selected>256 × 256(おすすめ)</option><option value="320">320 × 320(最高)</option></select></div>
+      <div><label>最大 r(96px換算・空欄=自動)</label><input type="number" id="maxR" step="any" min="1" placeholder="自動"></div>
     </div>
-    <div class="card">
-      <b style="font-size:14px">線を太らせた様子</b>
-      <canvas id="cv" width="900" height="900" style="margin-top:8px"></canvas>
-      <div class="row" style="align-items:center;margin-top:10px">
-        <button id="play">▶ 再生</button>
-        <button id="rewind" title="最初に戻る">⏮</button>
-        <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
-        <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
-      </div>
-      <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
-      <div class="sl"><span>透明度</span><input type="range" id="op" min="10" max="100" value="100"><span id="opv" style="min-width:64px;text-align:right">100%</span></div>
-      <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
-    </div>
+    <label>ベクター計算(画素を使わない):フォントファイルを選択(ヒラギノ角ゴの .ttc / .otf など)</label>
+    <input type="file" id="fontfile" accept=".ttc,.otf,.ttf">
+    <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは上のフォントを使います。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
+    <div id="err"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <b style="font-size:14px">線を太らせた様子</b>
+    <canvas id="cv" width="900" height="900" style="margin:8px auto 0;max-width:520px"></canvas>
   </div>
 
   <div class="card" id="chart">
-    <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 未満)</span>
-      <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
     <div id="svgbox"></div>
+  </div>
+
+  <div class="card">
+    <div class="sl" style="margin-top:0"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
+    <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
+    <div class="row" style="align-items:center">
+      <button id="play">▶ 再生</button>
+      <button id="rewind" title="最初に戻る">⏮</button>
+      <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
+    </div>
+    <div class="sl"><span>短い棒を隠す(幅 未満)</span>
+      <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
   </div>
 </main>
 
@@ -251,7 +252,6 @@ $('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
 $('txt').addEventListener('compositionend', readText);
 ['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
 $('maxR').oninput = schedule;
-$('op').addEventListener('input', () => { $('opv').textContent = $('op').value + '%'; frame(); });
 $('rs').addEventListener('input', () => { setPlaying(false); frame(); });   // 自分で動かしたら自動再生は止める
 $('th').oninput = () => { $('thv').textContent = $('th').value; drawBarcode(); updateMarker(); };
 
@@ -285,9 +285,7 @@ function drawGlyph() {
   og.fillText(v.ch, v.x * k, v.y * k);
   if (r > 0) og.strokeText(v.ch, v.x * k, v.y * k);
   }
-  g.globalAlpha = +$('op').value / 100;     // 不透明に描いた全体へ透明度をかける
   g.drawImage(off, 0, 0);
-  g.globalAlpha = 1;
 }
 
 function drawBarcode() {
