@@ -53,9 +53,10 @@
       <div><label class="t">種類</label><div class="chk" id="grps"></div></div>
       <div><label class="t">数え方</label>
         <select id="mode" style="width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-family:inherit">
-          <option value="app">アプリと同じ(輪郭から計算。幅0.5未満の短い棒は無視)</option>
+          <option value="app">アプリと同じ(輪郭から計算。短い棒は無視)</option>
           <option value="px">画素(1024px。細かい隙間も別の島として数える)</option>
         </select></div>
+      <div id="thbox"><label class="t">無視する棒の幅(これ未満は数えない・初期値0.5)</label><div class="rng"><input type="number" id="th" min="0" max="10" step="0.1" value="0.5"></div></div>
       <div><label class="t">オプション</label><div class="chk"><label><input type="checkbox" id="stable"> 数え方で数が揺れる字を除く</label></div>
         <div style="margin-top:8px"><button id="reset">条件をリセット</button></div></div>
     </div>
@@ -80,17 +81,30 @@ let data = [], keys = [{ k: 'i', dir: 1 }, { k: 'h', dir: 1 }];
 
 $('grps').innerHTML = GROUPS.map((g, i) => `<label><input type="checkbox" class="grp" value="${i}" checked>${g}</label>`).join('');
 
-let raw = [];
+let raw = [], bars = [];
+// 輪郭計算の棒(bars.json): [字, 島の有限棒の幅[], 島の∞本数, 穴(r≈0で生まれる)の有限棒の幅[], 穴の∞本数]
+const cntBars = (b, th) => [b[1].filter((w) => w >= th).length + b[2], b[3].filter((w) => w >= th).length + b[4]];
 function applyMode() {   // 選んだ数え方の値を i, h, s にセットし、同じ組み合わせの字数 n を数え直す
   const px = $('mode').value === 'px';
-  data = raw.map(([c, g, ai, ah, as, pi, ph, ps]) => ({ c, g, i: px ? pi : ai, h: px ? ph : ah, s: !!(px ? ps : as), cp: c.codePointAt(0) }));
+  $('thbox').style.display = px ? 'none' : '';
+  const th = Math.max(0, +$('th').value || 0);
+  data = raw.map(([c, g, ai, ah, as, pi, ph, ps], k) => {
+    let i = pi, h = ph, s = !!ps;
+    if (!px) {
+      const b = bars[k], [i0, h0] = cntBars(b, th);
+      i = i0; h = h0;
+      // 揺れ判定: 幅の基準を 0.6倍・2倍に変えても数が同じなら安定(基準0.5で従来の判定 0.3 と 1 に一致)
+      s = [th * 0.6, th * 2].every((t) => cntBars(b, t).join() === i + ',' + h);
+    }
+    return { c, g, i, h, s, cp: c.codePointAt(0) };
+  });
   const cnt = new Map();
   data.forEach((d) => { const k = d.i + ',' + d.h; cnt.set(k, (cnt.get(k) || 0) + 1); });
   data.forEach((d) => { d.n = cnt.get(d.i + ',' + d.h); });
   matrixCounts = cnt;
 }
 let matrixCounts = new Map();
-fetch('chars.json').then((r) => r.json()).then((a) => { raw = a; applyMode(); render(); });
+Promise.all([fetch('chars.json'), fetch('bars.json')].map((p) => p.then((r) => r.json()))).then(([a, b]) => { raw = a; bars = b; applyMode(); render(); });
 
 const num = (id) => { const v = $(id).value; return v === '' ? null : +v; };
 function filtered() {
@@ -169,10 +183,11 @@ function render() {
 $('grps').addEventListener('change', render);
 $('stable').onchange = render;
 $('mode').onchange = () => { applyMode(); render(); };
+$('th').addEventListener('input', () => { applyMode(); render(); });
 $('one').onchange = () => { $('nmax').value = $('one').checked ? 1 : ''; render(); };
 $('reset').onclick = () => {
   ['imin', 'imax', 'hmin', 'hmax', 'nmax', 'q'].forEach((id) => $(id).value = '');
-  $('one').checked = false; $('stable').checked = false; $('mode').value = 'app'; applyMode();
+  $('one').checked = false; $('stable').checked = false; $('mode').value = 'app'; $('th').value = 0.5; applyMode();
   document.querySelectorAll('.grp').forEach((e) => e.checked = true);
   keys = [{ k: 'i', dir: 1 }, { k: 'h', dir: 1 }];
   render();
