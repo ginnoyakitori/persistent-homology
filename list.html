@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文字一覧(島・穴の数)</title>
+<style>
+  @font-face { font-family:"Noto Sans JP"; font-weight:400; font-display:swap; src:url("fonts/NotoSansJP-Regular.otf") format("opentype"); }
+  :root { --bg:#fff; --fg:#1d2a33; --muted:#6b7a85; --line:#e6ecef; --card:#f6f9fa; --h0:#0a8aa6; --h1:#2e9e6e; --accent:#d33; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12181c; --fg:#e6eef2; --muted:#92a3ad; --line:#26323a; --card:#1a2329; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1120px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.lead { color:var(--muted); font-size:13px; margin:0 0 14px; line-height:1.7; }
+  a { color:var(--h0); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
+  .ctl { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px 20px; }
+  label.t { font-size:12px; color:var(--muted); display:block; margin-bottom:3px; }
+  .rng { display:flex; gap:6px; align-items:center; }
+  input[type=number], input[type=text] { width:100%; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
+  .chk { display:flex; gap:12px; flex-wrap:wrap; font-size:13px; }
+  .chk label { display:inline-flex; gap:4px; align-items:center; }
+  button { padding:6px 12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:6px; cursor:pointer; font-family:inherit; font-size:13px; }
+  .gl { font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif; font-weight:400; }
+  table.m { border-collapse:collapse; font-size:11px; }
+  table.m th { color:var(--muted); font-weight:400; padding:2px 6px; }
+  table.m td { min-width:30px; height:24px; text-align:center; border:1px solid var(--line); cursor:pointer; }
+  table.m td.e { cursor:default; border-color:transparent; }
+  table.m td.one { outline:2px solid var(--accent); outline-offset:-2px; font-weight:700; }
+  table.m td.sel { background:var(--h0) !important; color:#fff; }
+  .scroll { overflow-x:auto; }
+  table.l { border-collapse:collapse; width:100%; font-size:14px; }
+  table.l th { position:sticky; top:0; background:var(--card); text-align:left; padding:8px 10px; border-bottom:2px solid var(--line); cursor:pointer; white-space:nowrap; user-select:none; }
+  table.l td { padding:4px 10px; border-bottom:1px solid var(--line); }
+  table.l td.c { font-size:30px; line-height:1.2; }
+  table.l td.c a { text-decoration:none; color:var(--fg); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>文字一覧(島の数・穴の数)</h1>
+  <p class="lead">Noto Sans JP(Regular)の文字について、太らせる前(r=0)の<b>島</b>(文字がいくつのかたまりに分かれているか)と<b>穴</b>(線で囲まれた隙間がいくつあるか)の数を数えた一覧です。常用漢字2,136字・ひらがな86字・カタカナ91字・アルファベット52字、合計2,365字。文字をクリックすると、その文字の太らせ方とバーコードを見られます。<a href="./">← 文字を太らせる画面へ</a></p>
+
+  <div class="card">
+    <div class="ctl">
+      <div><label class="t">島の数</label><div class="rng"><input type="number" id="imin" min="0" placeholder="最小"> 〜 <input type="number" id="imax" min="0" placeholder="最大"></div></div>
+      <div><label class="t">穴の数</label><div class="rng"><input type="number" id="hmin" min="0" placeholder="最小"> 〜 <input type="number" id="hmax" min="0" placeholder="最大"></div></div>
+      <div><label class="t">同じ組み合わせの字数(以下)</label><div class="rng"><input type="number" id="nmax" min="1" placeholder="指定なし"><label style="white-space:nowrap;font-size:13px"><input type="checkbox" id="one"> 1字だけ</label></div></div>
+      <div><label class="t">この文字だけ表示(例: 酸略槽)</label><input type="text" id="q" placeholder="文字を並べて入力"></div>
+      <div><label class="t">種類</label><div class="chk" id="grps"></div></div>
+      <div><label class="t">数え方</label>
+        <select id="mode" style="width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-family:inherit">
+          <option value="app">アプリと同じ(輪郭から計算。幅0.5未満の短い棒は無視)</option>
+          <option value="px">画素(1024px。細かい隙間も別の島として数える)</option>
+        </select></div>
+      <div><label class="t">オプション</label><div class="chk"><label><input type="checkbox" id="stable"> 数え方で数が揺れる字を除く</label></div>
+        <div style="margin-top:8px"><button id="reset">条件をリセット</button></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="t" style="font-size:13px;margin-bottom:6px"><b>島 × 穴の分布</b>(数字は字数。赤枠は1字だけの組み合わせ。マスをクリックで絞り込み)</div>
+    <div class="scroll"><div id="matrix"></div></div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;margin-bottom:8px"><b id="cnt"></b> <span class="muted">/ 見出しをクリックで並べ替え(もう一度クリックで昇順・降順。最大3つまで重ねがけ)</span></div>
+    <div class="scroll"><table class="l"><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const GROUPS = ['常用漢字', 'ひらがな', 'カタカナ', 'アルファベット'];
+const COLS = [['c', '字'], ['g', '種類'], ['i', '島'], ['h', '穴'], ['n', '同じ組み合わせの字数'], ['s', '数の安定']];
+let data = [], keys = [{ k: 'i', dir: 1 }, { k: 'h', dir: 1 }];
+
+$('grps').innerHTML = GROUPS.map((g, i) => `<label><input type="checkbox" class="grp" value="${i}" checked>${g}</label>`).join('');
+
+let raw = [];
+function applyMode() {   // 選んだ数え方の値を i, h, s にセットし、同じ組み合わせの字数 n を数え直す
+  const px = $('mode').value === 'px';
+  data = raw.map(([c, g, ai, ah, as, pi, ph, ps]) => ({ c, g, i: px ? pi : ai, h: px ? ph : ah, s: !!(px ? ps : as), cp: c.codePointAt(0) }));
+  const cnt = new Map();
+  data.forEach((d) => { const k = d.i + ',' + d.h; cnt.set(k, (cnt.get(k) || 0) + 1); });
+  data.forEach((d) => { d.n = cnt.get(d.i + ',' + d.h); });
+  matrixCounts = cnt;
+}
+let matrixCounts = new Map();
+fetch('chars.json').then((r) => r.json()).then((a) => { raw = a; applyMode(); render(); });
+
+const num = (id) => { const v = $(id).value; return v === '' ? null : +v; };
+function filtered() {
+  const imin = num('imin'), imax = num('imax'), hmin = num('hmin'), hmax = num('hmax'), nmax = num('nmax');
+  const gs = new Set([...document.querySelectorAll('.grp:checked')].map((e) => +e.value));
+  const q = new Set([...$('q').value]), stable = $('stable').checked;
+  return data.filter((d) =>
+    (imin === null || d.i >= imin) && (imax === null || d.i <= imax) &&
+    (hmin === null || d.h >= hmin) && (hmax === null || d.h <= hmax) &&
+    (nmax === null || d.n <= nmax) && gs.has(d.g) && (!q.size || q.has(d.c)) && (!stable || d.s));
+}
+const val = (d, k) => (k === 'c' ? d.cp : k === 's' ? (d.s ? 1 : 0) : d[k]);
+function sorted(list) {
+  return list.slice().sort((a, b) => {
+    for (const { k, dir } of keys) { const x = val(a, k), y = val(b, k); if (x !== y) return (x < y ? -1 : 1) * dir; }
+    return a.cp - b.cp;
+  });
+}
+
+function renderHead() {
+  $('head').innerHTML = COLS.map(([k, label]) => {
+    const idx = keys.findIndex((x) => x.k === k);
+    const mark = idx < 0 ? '' : (keys[idx].dir > 0 ? ' ▲' : ' ▼') + (keys.length > 1 ? `<sup>${idx + 1}</sup>` : '');
+    return `<th data-k="${k}"${k === 'i' || k === 'h' || k === 'n' ? ' class="num"' : ''}>${label}${mark}</th>`;
+  }).join('');
+  $('head').querySelectorAll('th').forEach((th) => th.onclick = () => {
+    const k = th.dataset.k, ex = keys.findIndex((x) => x.k === k);
+    if (ex === 0) keys[0].dir *= -1;
+    else { const dir = ex > 0 ? keys[ex].dir : 1; if (ex > 0) keys.splice(ex, 1); keys.unshift({ k, dir }); keys = keys.slice(0, 3); }
+    render();
+  });
+}
+
+function renderMatrix() {
+  if (!data.length) return;
+  const maxI = Math.max(...data.map((d) => d.i)), maxH = Math.max(...data.map((d) => d.h));
+  const imin = num('imin'), imax = num('imax'), hmin = num('hmin'), hmax = num('hmax');
+  const maxN = Math.max(...matrixCounts.values());
+  let t = '<table class="m"><tr><th></th>';
+  for (let h = 0; h <= maxH; h++) t += `<th>穴${h}</th>`;
+  t += '</tr>';
+  for (let i = 1; i <= maxI; i++) {
+    t += `<tr><th>島${i}</th>`;
+    for (let h = 0; h <= maxH; h++) {
+      const n = matrixCounts.get(i + ',' + h) || 0;
+      if (!n) { t += '<td class="e"></td>'; continue; }
+      const sel = imin === i && imax === i && hmin === h && hmax === h;
+      const a = (0.08 + 0.5 * Math.sqrt(n / maxN)).toFixed(2);
+      t += `<td data-i="${i}" data-h="${h}" class="${n === 1 ? 'one' : ''} ${sel ? 'sel' : ''}" style="background:rgba(10,138,166,${a})">${n}</td>`;
+    }
+    t += '</tr>';
+  }
+  $('matrix').innerHTML = t + '</table>';
+  $('matrix').querySelectorAll('td[data-i]').forEach((td) => td.onclick = () => {
+    const i = td.dataset.i, h = td.dataset.h;
+    const same = td.classList.contains('sel');
+    ['imin', 'imax'].forEach((id) => $(id).value = same ? '' : i);
+    ['hmin', 'hmax'].forEach((id) => $(id).value = same ? '' : h);
+    render();
+  });
+}
+
+function render() {
+  renderHead();
+  renderMatrix();
+  const rows = sorted(filtered());
+  $('cnt').textContent = rows.length.toLocaleString() + ' 字';
+  $('body').innerHTML = rows.map((d) =>
+    `<tr><td class="c gl"><a href="./?c=${encodeURIComponent(d.c)}&font=noto" title="太らせた様子を見る">${d.c}</a></td>` +
+    `<td>${GROUPS[d.g]}</td><td class="num">${d.i}</td><td class="num">${d.h}</td>` +
+    `<td class="num"${d.n === 1 ? ' style="color:var(--accent);font-weight:700"' : ''}>${d.n}</td>` +
+    `<td>${d.s ? '○' : '<span class="muted">△</span>'}</td></tr>`).join('');
+}
+
+['imin', 'imax', 'hmin', 'hmax', 'nmax', 'q'].forEach((id) => $(id).addEventListener('input', () => { $('one').checked = num('nmax') === 1; render(); }));
+$('grps').addEventListener('change', render);
+$('stable').onchange = render;
+$('mode').onchange = () => { applyMode(); render(); };
+$('one').onchange = () => { $('nmax').value = $('one').checked ? 1 : ''; render(); };
+$('reset').onclick = () => {
+  ['imin', 'imax', 'hmin', 'hmax', 'nmax', 'q'].forEach((id) => $(id).value = '');
+  $('one').checked = false; $('stable').checked = false; $('mode').value = 'app'; applyMode();
+  document.querySelectorAll('.grp').forEach((e) => e.checked = true);
+  keys = [{ k: 'i', dir: 1 }, { k: 'h', dir: 1 }];
+  render();
+};
+renderHead();
+</script>
+</body>
+</html>

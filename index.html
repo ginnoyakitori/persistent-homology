@@ -40,7 +40,7 @@
 <body>
 <main>
   <h1>文字を太らせるパーシステントホモロジー</h1>
-  <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。</p>
+  <p class="lead">入力した1文字の線を半径 r で太らせていき、つながった線のかたまり(島 H₀)と、線で囲まれた隙間(穴 H₁)がいつ生まれ(birth)、いつ消えるか(death)をバーコードにします。 <a href="list.html">文字一覧(島・穴の数で絞り込み)</a></p>
 
   <div class="grid main">
     <div class="card">
@@ -365,6 +365,11 @@ function tick(now) {
 }
 $('play').onclick = () => setPlaying(!playing);
 $('rewind').onclick = () => { $('rs').value = 0; holdUntil = 0; frame(); };
+
+// 文字一覧(list.html)から開いたとき: ?c=字&font=noto
+const qp = new URLSearchParams(location.search);
+if ([...$('font').options].some((o) => o.value === qp.get('font'))) $('font').value = qp.get('font');
+if (qp.get('c')) $('txt').value = qp.get('c');
 
 readText();
 </script>
