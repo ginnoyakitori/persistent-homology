@@ -18,8 +18,10 @@
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .grid.main { grid-template-columns:minmax(250px,.7fr) 1.5fr; }
-  @media (max-width:760px) { .grid.main { grid-template-columns:1fr; } }
+  .grid.main { grid-template-columns:1fr; }
+  .grid.main .g2 { grid-template-columns:repeat(4,1fr); }
+  .grid.viz { grid-template-columns:minmax(300px,.8fr) 1.2fr; align-items:start; margin-top:16px; }
+  @media (max-width:900px) { .grid.viz { grid-template-columns:1fr; } .grid.main .g2 { grid-template-columns:1fr 1fr; } }
   .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   label { font-size:12px; color:var(--muted); display:block; margin:10px 0 2px; }
   input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-family:inherit; }
@@ -30,7 +32,6 @@
   #chips button { font-size:20px; min-width:40px; }
   canvas { width:100%; aspect-ratio:1/1; background:var(--bg); border:1px solid var(--line); border-radius:6px; display:block; }
   #err { color:#d33; font-size:13px; min-height:18px; margin-top:8px; }
-  #chart { margin-top:16px; }
   svg text { font-family:inherit; }
   .sl { display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .sl input { flex:1; }
@@ -63,6 +64,9 @@
       <div class="hint" style="margin-top:4px" id="vinfo">未選択のときは上のフォントを使います。Mac では「/システム/ライブラリ/フォント」の「ヒラギノ角ゴシック W3.ttc」などをデスクトップにコピーして選んでください。ファイルは端末内だけで使い、送信しません。</div>
       <div id="err"></div>
     </div>
+  </div>
+
+  <div class="grid viz">
     <div class="card">
       <b style="font-size:14px">線を太らせた様子</b>
       <canvas id="cv" width="900" height="900" style="margin-top:8px"></canvas>
@@ -73,15 +77,13 @@
         <label style="display:inline-flex;gap:4px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="loop" checked>ループ</label>
       </div>
       <div class="sl"><span>r</span><input type="range" id="rs" min="0" max="2000" value="0"><span id="rv" style="min-width:64px;text-align:right">0.00</span></div>
-      <div class="sl"><span>透明度</span><input type="range" id="op" min="10" max="100" value="100"><span id="opv" style="min-width:64px;text-align:right">100%</span></div>
       <div class="hint" style="margin-top:4px">スライダーを動かすと、太さの変化を自由に見られます。</div>
     </div>
-  </div>
-
-  <div class="card" id="chart">
+    <div class="card" id="chart">
     <div class="sl" style="margin:0 0 8px"><span>短い棒を隠す(幅 未満)</span>
-      <input type="range" id="th" min="0" max="5" step="0.1" value="0.5"><span id="thv">0.5</span></div>
+      <input type="range" id="th" min="0" max="5" step="0.1" value="0"><span id="thv">0</span></div>
     <div id="svgbox"></div>
+    </div>
   </div>
 </main>
 
@@ -280,7 +282,6 @@ $('txt').addEventListener('input', (e) => { if (!e.isComposing) readText(); });
 $('txt').addEventListener('compositionend', readText);
 ['font', 'weight', 'size'].forEach((id) => $(id).onchange = schedule);
 $('maxR').oninput = schedule;
-$('op').addEventListener('input', () => { $('opv').textContent = $('op').value + '%'; frame(); });
 $('rs').addEventListener('input', () => { setPlaying(false); frame(); });   // 自分で動かしたら自動再生は止める
 $('th').oninput = () => { $('thv').textContent = $('th').value; drawBarcode(); updateMarker(); };
 
@@ -314,9 +315,7 @@ function drawGlyph() {
   og.fillText(v.ch, v.x * k, v.y * k);
   if (r > 0) og.strokeText(v.ch, v.x * k, v.y * k);
   }
-  g.globalAlpha = +$('op').value / 100;     // 不透明に描いた全体へ透明度をかける
   g.drawImage(off, 0, 0);
-  g.globalAlpha = 1;
 }
 
 function drawBarcode() {
